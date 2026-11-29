@@ -70,6 +70,7 @@ const editorDraftActions = [
     '#network table button[aria-label^="Edit "]',
     '#device-config-body button[aria-label^="Edit "]',
     '#device-input-body button[aria-label^="Edit "]',
+    '#device-event-body button[aria-label^="Edit "]', '#device-event-clear',
     '#file-request-cancel', '#reference-cancel',
     '#device-clear-draft', '#device-request-clear-draft',
     '#network form button[id$="-clear"]',
@@ -257,6 +258,7 @@ async function loadWorkload(data, generation = ++workloadImportGeneration) {
     if (Object.hasOwn(data, "device_requests"))
         throw new Error("Place device_requests inside an existing process.");
     const importedDevices = validateDevices(data.devices);
+    const importedDeviceEvents = validateDeviceEvents(data.device_events, importedDevices);
     const importedMemory = validateMemory(data.memory);
     if (Object.hasOwn(data, "network_requests") || Object.hasOwn(data, "network_events"))
         throw new Error("Place network_requests inside processes and events inside network.events.");
@@ -372,7 +374,7 @@ async function loadWorkload(data, generation = ++workloadImportGeneration) {
         throw new Error("Open the dashboard through Flask (http://127.0.0.1:5000/) to validate imported workloads.");
     await sendRequest("validate", {
         ...data, processes: uploadedProcesses, configuration,
-        memory: importedMemory, devices: importedDevices,
+        memory: importedMemory, devices: importedDevices, device_events: importedDeviceEvents,
         ...(importedNetwork ? {network: importedNetwork} : {}),
         security: security.value,
     });
@@ -382,6 +384,7 @@ async function loadWorkload(data, generation = ++workloadImportGeneration) {
     // Clear Add drafts too: they have no fileRequestEdit object for redraw cleanup.
     cancelFileRequestEdit();
     configuredDevices.splice(0, configuredDevices.length, ...importedDevices);
+    configuredDeviceEvents.splice(0, configuredDeviceEvents.length, ...importedDeviceEvents);
     clearDeviceDrafts();
     applyMemoryConfiguration(importedMemory);
     applyNetworkConfiguration(importedNetwork);
@@ -493,6 +496,7 @@ function collectSimulationInput() {
         configuration: configuration,
         processes: processCopies,
         ...(configuredDevices.length ? {devices: validateDevices(configuredDevices)} : {}),
+        device_events: validateDeviceEvents(configuredDeviceEvents),
         ...(configuredNetwork ? {network: validateNetworkCandidate(configuredNetwork)} : {}),
         memory: collectMemoryConfiguration(),
         security: collectSecurityConfiguration()
@@ -574,7 +578,7 @@ function lockWorkloadEditing() {
     lockedWorkloadControls = Array.from(document.querySelectorAll(
         "#process input, #process select, #process-form button, #process-table-body button, " +
         "#memory input, #memory select, #memory button, " +
-        "#device form input, #device form select, #device form button, #device-config-body button, #device-input-body button, #load-device-demo, " +
+        "#device form input, #device form select, #device form button, #device-config-body button, #device-input-body button, #device-event-body button, #load-device-demo, " +
         "#file-request-form input, #file-request-form textarea, #file-request-form select, #file-request-form button, #file-request-table-body button, " +
         "#network form input, #network form select, #network form button, #network table button, #load-network-demo, " +
         "#security-config"
@@ -640,7 +644,8 @@ function showResults(result) {
     }).length;
 
     const total = result.processes.length;
-    const deviceWork = Object.values(result.devices || {}).some(d => d.active_operation || d.queue.length);
+    const deviceWork = result.device_controls_pending > 0 ||
+        Object.values(result.devices || {}).some(d => d.active_operation || d.queue.length);
     const finished = total > 0 && completed === total && !deviceWork && !networkPendingWork(result);
     renderManagerTestResult(result, finished);
     document.getElementById("step-button").disabled = finished;

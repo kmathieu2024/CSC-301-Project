@@ -106,5 +106,18 @@
         }
       }
     }
+  ],
+  "device_events": [
+    {
+      "timestamp": 1,
+      "action": "DEVICE_FAIL",
+      "device_id": "printer0",
+      "reason": "Simulated printer failure"
+    },
+    {
+      "timestamp": 2,
+      "action": "DEVICE_RECOVER",
+      "device_id": "printer0"
+    }
   ]
 }

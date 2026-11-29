@@ -1350,18 +1350,67 @@ Rejected imports preserve accepted inputs, results, and drafts.
 
 Use **Load device demonstration** in Device Manager, or import
 [`test_data/milestone4/devices.json`](test_data/milestone4/devices.json).
-Its three devices and three processes complete 12 requests with final time 319:
+Its three devices and three processes submit 12 requests: 11 complete and one
+intentionally fails. Printer0 fails during active service at 1 and recovers at 2;
+P3 successfully prints again during 6–9. Final time remains 319:
 
 | Device | Completed requests | Busy time | Head movement |
 |---|---:|---:|---:|
 | Disk | 5 | 316 | 306 |
-| Printer | 4 | 12 | 0 |
+| Printer | 3 | 10 | 0 |
 | Keyboard | 3 | 3 | 0 |
 
 See [device expected results](test_data/expected_results/device_expected.md) for
 interval arithmetic, SCAN reversals, queue waits, and process blocking totals.
 Independent queued-cylinder fixtures (0–99, head 50, UP, requests 60/20/70) produce
 movement of 100 for FCFS, 70 for SSTF, and 128 for SCAN.
+
+### Scheduled Device lifecycle controls
+
+Workloads may include an optional top-level `device_events` array alongside
+`devices`. Omitted or empty controls preserve existing workloads:
+
+```json
+"device_events": [
+  {"timestamp": 1, "action": "DEVICE_FAIL", "device_id": "printer0",
+   "reason": "Simulated printer failure"},
+  {"timestamp": 2, "action": "DEVICE_RECOVER", "device_id": "printer0"}
+]
+```
+
+Timestamps are finite nonnegative simulated-time numbers; booleans, unknown
+fields/actions/targets, and malformed collections are rejected atomically by
+`/api/validate` and `/api/start`. Failure requires a nonempty reason without outer
+whitespace. Recovery prohibits a reason. Structural validation does not predict
+future runtime state: failing an already FAILED device or recovering a nonfailed
+device raises an execution error requiring reset, preserving manager contracts.
+
+Controls use the shared event queue's timestamp, target/owner ID, and insertion
+order. There is no failure-before-completion priority. Equal-time controls for one
+device retain configuration order; fail then recover succeeds, whereas recover
+then fail from initial IDLE fails. Callbacks use process PID (device ID for SCAN
+endpoint travel), so equal-time completion/failure outcomes follow those existing
+keys. Arrivals are registered first, then Device controls, then Network controls.
+
+Failure aborts the active operation, fails queued requests, preserves committed
+head/direction, and delivers exactly-once terminal notifications through
+`apply_device_update()`. Aborted seek/endpoint travel charges elapsed busy time
+without committing partial head movement. Recovery restores IDLE and never retries
+terminal requests. Submission while FAILED/OFFLINE is rejected before registration
+or blocking; engine execution then requires reset, with no silent retry or orphan.
+Per-request Security authorization still occurs before submission.
+
+Run processes future configured controls even after CPU completion. Reset restores
+initial devices, invalidates callbacks, and requeues the same controls. Results
+remain passive. `device_scheduled_events` exposes configuration and
+`device_controls_pending` counts pending controls; existing `device_events` remains
+observed history. JSON result exports include these fields.
+
+The Device workspace supports adding, editing, cancelling drafts, and removing
+controls. Invalid edits/imports retain accepted configuration and results; controls
+lock during execution. Device history, failure/recovery timeline markers, outcomes,
+and unavailable-time metrics show actual effects. Recovery is visible as
+`device_idle` with previous state FAILED. No disk-head plot is added in this phase.
 
 Only one synchronous device request per CPU offset is supported. There is no SSTF
 aging or automatic retry. Positive operation durations must advance their floating

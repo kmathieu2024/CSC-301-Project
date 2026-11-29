@@ -775,6 +775,23 @@
                 </form>
                 <div class="table-container"><table class="process-table"><caption>Configured device requests</caption><thead><tr><th>PID</th><th>CPU offset</th><th>Device</th><th>Operation</th><th>Cylinder</th><th>Service units</th><th>Actions</th></tr></thead><tbody id="device-input-body"></tbody></table></div>
             </section>
+            <section class="card">
+                <h2>Scheduled Device lifecycle controls</h2>
+                <p>Times are absolute simulation units. Equal-time controls use target ID then insertion order. Invalid lifecycle transitions fail the run and require reset.</p>
+                <form id="device-event-form" novalidate aria-describedby="device-event-error">
+                    <div class="process-fields">
+                        <div><label for="device-event-time">Device event timestamp</label><input id="device-event-time" type="number" min="0" step="any" value="0"></div>
+                        <div><label for="device-event-action">Device lifecycle action</label><select id="device-event-action"><option>DEVICE_FAIL</option><option>DEVICE_RECOVER</option></select></div>
+                        <div><label for="device-event-target">Device event target</label><select id="device-event-target"></select></div>
+                        <div><label for="device-event-reason">Device failure reason</label><input id="device-event-reason" value="Simulated device failure"></div>
+                    </div>
+                    <p id="device-event-error" class="field-error" role="alert" tabindex="-1"></p>
+                    <p id="device-event-edit-status" role="status"></p>
+                    <button class="primary" type="submit">Save Device event</button>
+                    <button id="device-event-clear" class="memory-secondary" type="button">Cancel / clear event draft</button>
+                </form>
+                <div class="table-container"><table class="process-table"><caption>Configured Device lifecycle controls</caption><thead><tr><th>Time</th><th>Action</th><th>Device</th><th>Reason</th><th>Actions</th></tr></thead><tbody id="device-event-body"></tbody></table></div>
+            </section>
             <section class="card device-results">
                 <h2>Device results</h2>
                 <p id="device-result-status" role="status">Start a simulation to view device results.</p>

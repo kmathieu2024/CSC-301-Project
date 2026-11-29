@@ -68,3 +68,21 @@ function validateDeviceRequests(requests = {}, burst, devices = configuredDevice
     }
     return requests;
 }
+
+const configuredDeviceEvents = [];
+
+function validateDeviceEvents(events = [], devices = configuredDevices) {
+    if (!Array.isArray(events)) throw new Error("device_events must be an array.");
+    return events.map(input => {
+        deviceObject(input, ["timestamp", "action", "device_id", "reason"], "Device event");
+        deviceNumber(input.timestamp, "Device event timestamp");
+        deviceEnum(input.action, ["DEVICE_FAIL", "DEVICE_RECOVER"], "Device event action");
+        if (!devices.some(device => device.device_id === input.device_id))
+            throw new Error("Unknown Device event device_id: " + input.device_id);
+        if (input.action === "DEVICE_FAIL") {
+            if (typeof input.reason !== "string" || !input.reason || input.reason.trim() !== input.reason)
+                throw new Error("Device failure reason must be nonempty text without outer whitespace.");
+        } else if (Object.hasOwn(input, "reason")) throw new Error("DEVICE_RECOVER prohibits a reason.");
+        return {...input};
+    });
+}

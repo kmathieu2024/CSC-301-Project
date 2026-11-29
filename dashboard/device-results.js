@@ -99,9 +99,10 @@ function renderDeviceTimeline(result) {
             start: operation.started_at, end: operation.end, kind});
     }
     for (const event of result?.device_events || []) {
-        if (["device_failed", "device_cancelled", "device_failure"].includes(event.event_type))
+        if (["device_failed", "device_cancelled", "device_failure", "device_idle"].includes(event.event_type))
             intervals.push({device: event.device_id, label: `${event.request_id ?? "Device"} ${event.event_type}: ${event.message}`,
-                start: event.timestamp, end: event.timestamp, kind: "failure"});
+                start: event.timestamp, end: event.timestamp,
+                kind: event.event_type === "device_idle" ? "recovery" : "failure"});
     }
     intervals.sort((a,b) => a.start-b.start);
     const scale = result?.current_time || 1;

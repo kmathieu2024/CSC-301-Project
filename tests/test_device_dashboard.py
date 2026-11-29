@@ -146,12 +146,12 @@ def test_demo_end_to_end_and_exports(page: Page, device_url: str) -> None:
     expect(page.locator("#device-timeline")).to_contain_text("SCAN endpoint")
     expect(page.locator("#device-timeline")).to_contain_text("Queue waiting")
     expect(page.locator("#device-metrics-body")).to_contain_text("306")
-    expect(page.locator("#device-summary")).to_contain_text("12 / 0 / 0")
+    expect(page.locator("#device-summary")).to_contain_text("11 / 1 / 0")
     expect(page.locator("#device-summary .metric").last.locator("p")).to_have_text(
-        "34.587%",
+        "34.378%",
     )
     expect(page.locator("#device-summary .metric").nth(3).locator("p")).to_have_text(
-        "0.038",
+        "0.034",
     )
     result = page.evaluate("JSON.parse(resultsJson)")
     assert result["current_time"] == 319
@@ -314,6 +314,9 @@ def test_busy_controls_and_accepted_changes_invalidate_results(
     expect(page.locator("#device-id")).to_be_disabled()
     expect(page.locator("#load-device-demo")).to_be_disabled()
     expect(page.locator("#device-request-target")).to_be_disabled()
+    expect(page.locator("#device-event-time")).to_be_disabled()
+    expect(page.locator("#device-event-action")).to_be_disabled()
+    expect(page.locator("#device-event-clear")).to_be_disabled()
     page.wait_for_function("busy === false", timeout=30000)
     expect(page.locator("#device-id")).to_be_enabled()
     tab(page, "Process")
@@ -369,3 +372,118 @@ def test_failure_and_cancellation_display_from_real_engine_schema(
     expect(page.locator("#device-history-body")).to_contain_text(reason)
     expect(page.locator("#device-timeline")).to_contain_text(reason)
     expect(page.locator("#device-history-body script")).to_have_count(0)
+
+
+def test_device_lifecycle_editor_roundtrip_and_invalid_edit(page: Page, device_url: str) -> None:
+    """Event drafts commit atomically; edit/cancel/remove preserve accepted controls."""
+    page.goto(device_url)
+    page.evaluate("data => loadWorkload(data)", workload())
+    tab(page)
+    page.locator("#device-event-time").fill("20")
+    page.locator("#device-event-reason").fill("maintenance")
+    page.get_by_role("button", name="Save Device event", exact=True).click()
+    expect(page.locator("#device-event-body")).to_contain_text("DEVICE_FAIL")
+    before = page.evaluate("collectSimulationInput()")
+    page.get_by_role("button", name="Edit Device event 0", exact=True).click()
+    page.locator("#device-event-time").fill("-1")
+    page.get_by_role("button", name="Save Device event", exact=True).click()
+    expect(page.locator("#device-event-error")).to_contain_text("nonnegative")
+    assert page.evaluate("collectSimulationInput()") == before
+    page.locator("#device-event-time").fill("21")
+    page.get_by_role("button", name="Save Device event", exact=True).click()
+    page.locator("#device-event-action").select_option("DEVICE_RECOVER")
+    expect(page.locator("#device-event-reason")).to_be_disabled()
+    page.locator("#device-event-time").fill("22")
+    page.get_by_role("button", name="Save Device event", exact=True).click()
+    candidate = page.evaluate("collectSimulationInput()")
+    assert candidate["device_events"] == [
+        {"timestamp": 21, "action": "DEVICE_FAIL", "device_id": "disk0", "reason": "maintenance"},
+        {"timestamp": 22, "action": "DEVICE_RECOVER", "device_id": "disk0"}]
+    page.evaluate("data => loadWorkload(data)", candidate)
+    assert page.evaluate("collectSimulationInput().device_events") == candidate["device_events"]
+    page.get_by_role("button", name="Edit Device event 0", exact=True).click()
+    page.locator("#device-event-time").fill("99")
+    page.locator("#device-event-clear").click()
+    assert page.evaluate("collectSimulationInput().device_events") == candidate["device_events"]
+    page.get_by_role("button", name="Remove Device event 1", exact=True).click()
+    assert len(page.evaluate("collectSimulationInput().device_events")) == 1
+
+
+@pytest.mark.parametrize("problem", ["timestamp", "action", "target", "reason", "extra"])
+def test_invalid_device_event_import_preserves_results_and_drafts(
+    page: Page, device_url: str, problem: str,
+) -> None:
+    """Reject malformed controls before changing accepted inputs or visible results."""
+    page.goto(device_url)
+    page.evaluate("data => loadWorkload(data)", workload())
+    run(page)
+    tab(page)
+    page.locator("#device-event-time").fill("42")
+    page.locator("#device-history-filter").fill("P1")
+    capture = "({input: collectSimulationInput(), results: resultsJson, draft: document.getElementById('device-event-time').value, filter: document.getElementById('device-history-filter').value, exportDisabled: document.getElementById('export-results-button').disabled})"
+    before = page.evaluate(capture)
+    event = {"timestamp": 1, "action": "DEVICE_FAIL", "device_id": "disk0", "reason": "failure"}
+    field, value = {"timestamp": ("timestamp", True), "action": ("action", ["DEVICE_FAIL"]),
+                    "target": ("device_id", "unknown"), "reason": ("reason", ""),
+                    "extra": ("unused", 1)}[problem]
+    event[field] = value
+    candidate = workload()
+    candidate["device_events"] = [event]
+    message = page.evaluate("async data => {try {await loadWorkload(data); return null;} catch(e) {return e.message;}}", candidate)
+    assert message
+    assert page.evaluate(capture) == before
+
+
+def test_future_device_controls_keep_step_enabled_after_cpu_completion(page: Page, device_url: str) -> None:
+    """Completion UI waits for future controls, then exports their observed effects."""
+    page.goto(device_url)
+    data = peripheral_workload(0)
+    data["device_events"] = [
+        {"timestamp": 5, "action": "DEVICE_FAIL", "device_id": "disk0", "reason": "later"},
+        {"timestamp": 6, "action": "DEVICE_RECOVER", "device_id": "disk0"}]
+    page.evaluate("data => loadWorkload(data)", data)
+    tab(page, "Process")
+    for _ in range(3):
+        page.locator("#step-button").click()
+        page.wait_for_function("busy === false")
+    expect(page.locator("#simulation-status")).not_to_contain_text("Completed")
+    expect(page.locator("#step-button")).to_be_enabled()
+    assert page.evaluate("JSON.parse(resultsJson).device_controls_pending") == 2
+    run(page)
+    result = page.evaluate("JSON.parse(resultsJson)")
+    assert result["current_time"] == 6
+    assert result["device_scheduled_events"] == data["device_events"]
+    assert result["device_controls_pending"] == 0
+    tab(page)
+    expect(page.locator("#device-events-body")).to_contain_text("device_failure")
+    expect(page.locator("#device-events-body")).to_contain_text("device_idle")
+    expect(page.locator("#device-timeline")).to_contain_text("device_idle")
+    tab(page, "Process")
+    page.locator("#reset-button").click()
+    page.wait_for_function("busy === false")
+    assert page.evaluate("JSON.parse(resultsJson).device_controls_pending") == 2
+
+
+def test_pending_import_invalidated_by_device_event_edit(page: Page, device_url: str) -> None:
+    """Programmatic draft population cannot be overwritten by an older import."""
+    from tests.test_device_api import demo
+    page.goto(device_url)
+    page.evaluate("data => loadWorkload(data)", demo())
+    routes = []
+    page.evaluate("window.deviceValidationIntercepted = false")
+
+    def hold(route):
+        routes.append(route)
+        page.evaluate("window.deviceValidationIntercepted = true")
+
+    page.route("**/api/validate", hold)
+    page.evaluate("data => { window.pendingImport = loadWorkload(data).then(() => 'accepted', e => e.message); }", workload())
+    page.wait_for_function("window.deviceValidationIntercepted")
+    tab(page)
+    page.get_by_role("button", name="Edit Device event 0", exact=True).click()
+    assert len(routes) == 1
+    routes[0].fulfill(json={"valid": True})
+    assert "superseded" in page.evaluate("window.pendingImport")
+    expect(page.locator("#device-event-edit-status")).to_contain_text("Editing event 0")
+    expect(page.locator("#device-event-time")).to_have_value("1")
+    assert len(page.evaluate("collectSimulationInput().device_events")) == 2

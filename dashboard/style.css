@@ -652,3 +652,5 @@ input[aria-invalid="true"] {
     #network-graph .network-svg-label { font-size: 18px; }
     .network-graph-scroll:has(#network-graph:not([hidden])) + .network-graph-scroll-hint { display: block; }
 }
+
+.device-recovery { background: #16803c; min-width: 3px; }
