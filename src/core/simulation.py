@@ -383,9 +383,8 @@ class SimulationEngine:
     def _sync_device_state(self) -> None:
         """Deliver authoritative terminal notifications, including external aborts.
 
-        Standalone callers may fail/cancel through device_manager at the engine's
-        current_time, then call check_arrivals() or step(). No estimated unblock
-        is scheduled. Notification history and request ownership prevent repeats.
+        Called only at execution boundaries or by apply_device_update(). No
+        estimated unblock is scheduled. History and ownership prevent repeats.
         """
         if self.device_manager is None:
             return
@@ -396,6 +395,23 @@ class SimulationEngine:
             self._schedule_device(device_id)
         if affected:
             self._import_device_events(self.device_manager.snapshot(self.current_time))
+
+    def apply_device_update(self) -> None:
+        """Deliver external Device actions at current_time, never through results().
+
+        Call after fail_device(), cancel_request(), or recovery at the engine's
+        current timestamp. Device notification history is authoritative; no
+        update object is required. Delivery wakes matching owners once and
+        schedules eligible work. Step/check_arrivals also synchronize pending
+        actions. Unexpected synchronization failures require reset.
+        """
+        self._raise_if_failed()
+        if self.device_manager is None:
+            raise ValueError("Device updates require a device manager")
+        try:
+            self._sync_device_state()
+        except Exception as error:
+            self._fail_execution(error)
 
     def _deliver_device_notifications(
         self, snapshot: dict[str, Any], *, defer_request_id: str | None = None,
@@ -1027,6 +1043,8 @@ class SimulationEngine:
                 old_state
             )
 
+            # Preserve the Device boundary formerly implicit in results().
+            self._sync_device_state()
             # Return the RUNNING state before executing the process.
             yield self.results()
 
@@ -1264,6 +1282,7 @@ class SimulationEngine:
             # Local delivery/drop can finish during submission. Deliver only
             # after on_cpu_stop so the process is readied exactly once.
             self._sync_network_state()
+            self._sync_device_state()
             yield self.results()
 
     def _sync_security_events(self) -> None:
@@ -1405,10 +1424,7 @@ class SimulationEngine:
 
         return build_node(self.file_manager._root)
     def results(self):
-        # Calculate the final simulation results.
-
-        if self._execution_error is None:
-            self._sync_device_state()
+        """Return observational snapshots without delivering pending work."""
         device = (self.device_manager.snapshot(self.current_time)
                   if self.device_manager is not None else None)
 

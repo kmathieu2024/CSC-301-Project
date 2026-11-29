@@ -1370,16 +1370,17 @@ HTTP 400 with `code: "simulation_failed"` and `reset_required: true`; subsequent
 Step/Run calls retain the original error until reset. Reset does not repair invalid
 input, which must be corrected before repeating the run.
 
-Known architectural limitation **DM-A07** remains: healthy-run
-`SimulationEngine.results()` can deliver pending external device notifications,
-wake processes, and schedule work. It is not a side-effect-free inspection method.
-Standalone callers should deliver failure/cancellation at the engine's current
-timestamp and explicitly call `check_arrivals()` before reading results. A future
-explicit notification-delivery boundary needs separate review; it has not been
-refactored here. Network integration uses explicit update delivery and does not
-add a results-driven synchronization path or workaround for DM-A07. Original
-instructor rubric compliance has not been verified against an available
-authoritative handout.
+**DM-A07 is resolved:** `SimulationEngine.results()` is observational. It does
+not deliver Device notifications, wake processes, charge blocked time, or schedule
+operations. After an external failure or cancellation at the engine's current
+timestamp, call `engine.apply_device_update()` to deliver terminal notifications
+and schedule eligible work. No update object is needed because the Device Manager
+retains authoritative notification history. Repeated delivery cannot wake the
+same request twice. Unexpected delivery/scheduling failures require reset.
+Existing `check_arrivals()` and execution boundaries also synchronize Device
+state; result polling alone never does. Recovery preserves existing manager
+semantics and does not retry failed requests. Original instructor rubric compliance
+has not been verified against an available authoritative handout.
 
 
 ## Security Manager
@@ -1456,8 +1457,9 @@ inputs; Run/Step subsequently uses the existing Start workflow to create the run
 Reset retains audit history; replay adds one new decision per protected request.
 For the combined shared-offset File/Memory/Device/Network regression, the three
 allowed decisions occur for File at 0, Device at 2, and Network at 3. Final time
-6 and blocked time 5 are unchanged when `device:read` is granted. DM-A07 remains
-separately deferred.
+6 and blocked time 5 are unchanged when `device:read` is granted. Device result
+polling is passive; external Device actions use the explicit notification-delivery
+boundary described above.
 
 
 ## Network Manager
@@ -1603,7 +1605,8 @@ be registered in order. If callback registration fails, pass only the unregister
 suffix to `abort_operations()` and preserve the registered prefix. Engine callers
 apply external lifecycle updates through `engine.apply_network_update(update)` at
 the engine's current time. Network result reads never deliver notifications.
-The Device-specific DM-A07 limitation described above remains deferred.
+Device callers use `engine.apply_device_update()` as described above; neither
+manager delivers notifications through result inspection.
 
 ### Results, metrics, and dashboard
 

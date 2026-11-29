@@ -938,3 +938,202 @@ def test_scheduling_boundary_cleanup_and_continuations(
     first = engine.run()
     engine.reset()
     assert engine.run() == first
+
+
+def device_execution_state(engine: SimulationEngine) -> dict:
+    """Capture mutable execution state, excluding the live generator object."""
+    from copy import deepcopy
+
+    excluded = {"_runner", "scheduler", "device_manager", "network_manager",
+                "security_manager", "memory_manager", "file_manager",
+                "random", "_execution_exception"}
+    return deepcopy({
+        "engine": {key: value for key, value in vars(engine).items()
+                   if key not in excluded},
+        "runner_identity": id(engine._runner),
+        "exception_identity": id(engine._execution_exception),
+        "random": engine.random.getstate(),
+        "scheduler": vars(engine.scheduler),
+        "device": vars(engine.device_manager),
+    })
+
+
+@pytest.mark.parametrize("action", ["failure", "cancel"])
+def test_results_leave_external_device_notifications_pending(action: str) -> None:
+    """DM-A07: only an explicit execution boundary may wake the blocked owner."""
+    process = Process("P", 0, 2, device_requests={0: spec()})
+    device = manager(service=10)
+    engine = SimulationEngine([process], device_manager=device)
+    engine.step()
+    engine.step()
+    engine.advance_time(2)
+    request_id = next(iter(device.requests))
+    if action == "failure":
+        device.fail_device("d0", 2, "broken")
+    else:
+        device.cancel_request(request_id, 2, "stopped")
+    calls = []
+    original = engine.scheduler.on_ready
+
+    def ready(process: Process, timestamp: float) -> None:
+        calls.append((process.pid, timestamp))
+        return original(process, timestamp)
+
+    engine.scheduler.on_ready = ready
+    before = device_execution_state(engine)
+    for _ in range(3):
+        json.dumps(engine.results(), allow_nan=False)
+        assert device_execution_state(engine) == before
+    assert process.state == ProcessState.WAITING
+    assert calls == []
+    engine.apply_device_update()
+    assert process.state == ProcessState.READY
+    assert process.blocked_time == 2
+    assert calls == [("P", 2)]
+    engine.apply_device_update()
+    engine.results()
+    assert calls == [("P", 2)]
+    assert process.blocked_time == 2
+    result = engine.run()
+    assert len(result["device_outcomes"]) == 1
+    assert process.completion_time == 4
+
+
+@pytest.mark.parametrize("disk", [False, True])
+@pytest.mark.parametrize("policy", ["FCFS", "RR", "SRTF"])
+def test_results_polling_preserves_execution_and_replay(disk: bool, policy: str) -> None:
+    """Polling between steps changes neither callbacks nor deterministic results."""
+    def make_engine() -> SimulationEngine:
+        device = manager(service=2, disk=disk, count=2)
+        processes = [
+            Process(pid, 0, 2, device_requests={0: spec(dev, 60 if disk else None)})
+            for pid, dev in [("A", "d0"), ("B", "d0"), ("C", "d1")]
+        ]
+        return SimulationEngine(processes, algorithm=policy, device_manager=device)
+
+    expected = make_engine().run()
+    engine = make_engine()
+    for _ in range(100):
+        before = device_execution_state(engine)
+        for _ in range(3):
+            json.dumps(engine.results(), allow_nan=False)
+            assert device_execution_state(engine) == before
+        engine.step()
+        if not engine._unfinished():
+            break
+    else:
+        pytest.fail("Polling run did not terminate")
+    assert engine.results() == expected
+    engine.reset()
+    assert engine.run() == expected
+
+
+def test_passive_results_do_not_start_queue_after_external_cancel() -> None:
+    """Reading an abort cannot activate a queued request or register its callback."""
+    device = manager(service=10)
+    processes = [Process(pid, 0, 1, device_requests={0: spec()})
+                 for pid in ("A", "B")]
+    engine = SimulationEngine(processes, device_manager=device)
+    for _ in range(6):
+        engine.step()
+        if len(engine._device_waiting) == 2:
+            break
+    assert len(engine._device_waiting) == 2
+    engine.advance_time(2)
+    request_id = next(r.request_id for r in device.requests.values() if r.pid == "A")
+    device.cancel_request(request_id, 2)
+    before = device_execution_state(engine)
+    engine.results()
+    assert device_execution_state(engine) == before
+    assert device.devices["d0"].active_operation is None
+    engine.apply_device_update()
+    assert device.requests[device.devices["d0"].active_request_id].pid == "B"
+    result = engine.run()
+    assert [p.blocked_time for p in processes] == [2, 12]
+    assert len(result["device_outcomes"]) == 2
+
+
+def test_explicit_device_update_failure_requires_reset(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The public update boundary retains the original failure until reset."""
+    engine = SimulationEngine([Process("P", 0, 1)], device_manager=manager())
+    original = RuntimeError("injected synchronization failure")
+
+    def fail() -> None:
+        raise original
+
+    with monkeypatch.context() as patch:
+        patch.setattr(engine, "_sync_device_state", fail)
+        with pytest.raises(SimulationExecutionError) as caught:
+            engine.apply_device_update()
+        assert caught.value.__cause__ is original
+    before = device_execution_state(engine)
+    engine.results()
+    assert device_execution_state(engine) == before
+    with pytest.raises(SimulationExecutionError):
+        engine.step()
+    engine.reset()
+    assert engine.run()["execution_error"] is None
+
+
+def test_explicit_device_update_requires_manager() -> None:
+    """A misconfigured standalone caller receives an actionable error."""
+    engine = SimulationEngine([Process("P", 0, 1)])
+    with pytest.raises(ValueError, match="require a device manager"):
+        engine.apply_device_update()
+
+
+def test_polling_with_simultaneous_network_and_device_completions() -> None:
+    """Polling preserves the shared event order, both managers, and wakeups."""
+    from copy import deepcopy
+    from src.managers.network import NetworkManager
+    from tests.test_network_manager import config, spec as network_spec
+
+    def make_engine() -> SimulationEngine:
+        return SimulationEngine([
+            Process("D", 0, 1, device_requests={0: spec()}),
+            Process("N", 0, 1, network_requests={0: network_spec()}),
+        ], device_manager=manager(service=2), network_manager=NetworkManager(config()))
+
+    expected = make_engine().run()
+    engine = make_engine()
+    for _ in range(50):
+        before = device_execution_state(engine)
+        network = deepcopy(vars(engine.network_manager))
+        for _ in range(3):
+            json.dumps(engine.results(), allow_nan=False)
+        assert device_execution_state(engine) == before
+        assert vars(engine.network_manager) == network
+        engine.step()
+        if not engine._unfinished():
+            break
+    else:
+        pytest.fail("Concurrent polling run did not terminate")
+    assert engine.results() == expected
+    assert [p.blocked_time for p in engine.processes] == [2, 2]
+    interrupts = [e for e in engine.events if e["action"] in
+                  ("device_interrupt", "network_interrupt")]
+    assert [e["timestamp"] for e in interrupts] == [2, 2]
+    assert [e["entity_id"] for e in interrupts] == ["D", "N"]
+
+
+def test_reset_discards_pending_external_notifications_and_old_callback() -> None:
+    """Reset invalidates the old abort, callback, and request ownership together."""
+    device = manager(service=10)
+    engine = SimulationEngine([
+        Process("P", 0, 1, device_requests={0: spec()}),
+    ], device_manager=device)
+    engine.step()
+    engine.step()
+    operation = device.devices["d0"].active_operation
+    device.cancel_request(next(iter(device.requests)), 0)
+    engine.results()
+    engine.reset()
+    engine._complete_device_operation("d0", operation)
+    engine.apply_device_update()
+    assert engine._device_notification_cursor == 0
+    assert engine._device_waiting == {}
+    first = engine.run()
+    engine.reset()
+    assert engine.run() == first
