@@ -1566,6 +1566,7 @@ class SimulationEngine:
                 key: self._observable_device_data(value)
                 for key, value in device["devices"].items()
             } if device else {},
+            "device_head_history": device["head_history"] if device else {},
             "device_scheduled_events": [
                 {"timestamp": event.timestamp, "action": event.action.value,
                  "device_id": event.device_id,

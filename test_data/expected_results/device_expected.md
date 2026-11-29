@@ -75,3 +75,49 @@ Reproduce the numeric expectations and exact reset replay with:
 ```bash
 PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest tests/test_device_api.py::test_demo_expected_values_and_independent_interval_audit tests/test_device_api.py::test_scheduled_controls_validation_is_passive_and_step_replays -q -p no:cacheprovider
 ```
+
+
+## Committed disk-head history and plot
+
+The actual scheduled-event run returns the following `device_head_history.disk0`.
+Only this disk has a head history; printers and keyboards are excluded.
+
+| Sequence | Timestamp | Cylinder | Event | Movement |
+|---:|---:|---:|---|---:|
+| 0 | 0 | 50 | INITIAL | 0 |
+| 1 | 10 | 60 | SEEK_COMPLETED | 10 |
+| 2 | 34 | 82 | SEEK_COMPLETED | 22 |
+| 3 | 53 | 99 | SCAN_ENDPOINT_COMPLETED | 17 |
+| 4 | 132 | 20 | SEEK_COMPLETED | 79 |
+| 5 | 155 | 0 | SCAN_ENDPOINT_COMPLETED | 20 |
+| 6 | 225 | 70 | SEEK_COMPLETED | 70 |
+| 7 | 257 | 99 | SCAN_ENDPOINT_COMPLETED | 29 |
+| 8 | 316 | 40 | SEEK_COMPLETED | 59 |
+
+Movement sums to 306, matching existing head-movement metrics. The last committed
+head is 40, matching runtime state. Times are actual completion times in simulated
+units, not request submission/activation times. Each movement record also contains
+`source_cylinder`, `target_cylinder`, and `request_id` (null for endpoint travel).
+The initial record uses the reset epoch, source null, and target equal to the
+initial head. Sequence preserves actual completion order at identical timestamps.
+
+The Device dashboard's committed-position step plot holds cylinder 40 from 316
+through snapshot time 319 without adding another commit. It labels simulation time
+and cylinder axes, uses configured cylinder bounds 0–99, and distinguishes SCAN
+endpoint diamonds from seek circles. Select another disk when configured; the
+accessible history table exposes all points, including overlapping same-time ones.
+The exported JSON contains exactly the history used by the plot.
+
+This is not an interpolated physical trajectory: an active seek shows only the
+last committed cylinder. Aborted seeks/endpoint travel never create commits.
+Completed seeks remain recorded after service failure/cancellation. A zero-time
+seek still creates a point when its callback completes; zero-distance requests
+create no seek operation or extra point. Reads do not deliver notifications or
+mutate state. Reset restores only `(0,50)` for this engine workload; replay
+reproduces all nine points exactly. Standalone managers also support nonzero epochs.
+
+Focused projection and passive-read checks:
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest tests/test_device_head_history.py -q -p no:cacheprovider
+```

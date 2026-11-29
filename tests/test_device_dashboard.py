@@ -420,7 +420,7 @@ def test_invalid_device_event_import_preserves_results_and_drafts(
     tab(page)
     page.locator("#device-event-time").fill("42")
     page.locator("#device-history-filter").fill("P1")
-    capture = "({input: collectSimulationInput(), results: resultsJson, draft: document.getElementById('device-event-time').value, filter: document.getElementById('device-history-filter').value, exportDisabled: document.getElementById('export-results-button').disabled})"
+    capture = "({input: collectSimulationInput(), results: resultsJson, draft: document.getElementById('device-event-time').value, filter: document.getElementById('device-history-filter').value, plot: document.getElementById('device-head-plot').innerHTML, disk: document.getElementById('device-head-disk').value, exportDisabled: document.getElementById('export-results-button').disabled})"
     before = page.evaluate(capture)
     event = {"timestamp": 1, "action": "DEVICE_FAIL", "device_id": "disk0", "reason": "failure"}
     field, value = {"timestamp": ("timestamp", True), "action": ("action", ["DEVICE_FAIL"]),
@@ -487,3 +487,134 @@ def test_pending_import_invalidated_by_device_event_edit(page: Page, device_url:
     expect(page.locator("#device-event-edit-status")).to_contain_text("Editing event 0")
     expect(page.locator("#device-event-time")).to_have_value("1")
     assert len(page.evaluate("collectSimulationInput().device_events")) == 2
+
+
+def test_committed_head_demo_plot_export_and_reset(page: Page, device_url: str) -> None:
+    """The plot, accessible table, and JSON export use the same real history."""
+    from tests.test_device_api import demo
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.goto(device_url)
+    page.evaluate("data => loadWorkload(data)", demo())
+    run(page)
+    tab(page)
+    expect(page.get_by_role("img", name="disk0 committed disk-head position over simulation time")).to_be_visible()
+    expect(page.locator("#device-head-status")).to_contain_text("current committed cylinder 40")
+    expect(page.locator("#device-head-status")).to_contain_text("306 cylinders")
+    expect(page.locator("#device-head-body tr")).to_have_count(9)
+    expect(page.locator('#device-head-plot [data-event="SCAN_ENDPOINT_COMPLETED"]')).to_have_count(3)
+    expect(page.locator("#device-head-plot")).to_contain_text("Simulation time (units)")
+    expect(page.locator("#device-head-plot")).to_contain_text("Cylinder position")
+    assert page.locator("#device-head-plot .device-head-step").get_attribute("d").endswith(" H726")
+    first_seek = page.locator('#device-head-plot circle[data-sequence="1"]')
+    assert float(first_seek.get_attribute("cx")) == pytest.approx(76 + 10 / 319 * 650)
+    assert float(first_seek.get_attribute("cy")) == pytest.approx(240 - 60 / 99 * 210)
+    result = page.evaluate("JSON.parse(resultsJson)")
+    rendered = page.locator("#device-head-body tr").evaluate_all("rows => rows.map(row => [Number(row.cells[1].textContent), Number(row.cells[2].textContent)])")
+    assert rendered == [[p["timestamp"], p["cylinder"]] for p in result["device_head_history"]["disk0"]]
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    tab(page, "Process")
+    with page.expect_download() as download:
+        page.locator("#export-results-button").click()
+    assert json.loads(Path(download.value.path()).read_text())["device_head_history"] == result["device_head_history"]
+    page.locator("#reset-button").click()
+    page.wait_for_function("busy === false")
+    tab(page)
+    expect(page.locator("#device-head-body tr")).to_have_count(1)
+    expect(page.locator("#device-head-status")).to_contain_text("current committed cylinder 50")
+    expect(page.locator("#device-head-status")).to_contain_text("0 cylinders")
+    run(page)
+    assert page.evaluate("JSON.parse(resultsJson)") == result
+
+
+def test_head_plot_active_and_aborted_seek_never_commits(page: Page, device_url: str) -> None:
+    """Partial and failed seeks hold the last committed position without false points."""
+    page.goto(device_url)
+    data = workload()
+    data["device_events"] = [
+        {"timestamp": 5, "action": "DEVICE_FAIL", "device_id": "disk0", "reason": "seek failure"},
+        {"timestamp": 6, "action": "DEVICE_RECOVER", "device_id": "disk0"}]
+    page.evaluate("data => loadWorkload(data)", data)
+    tab(page, "Process")
+    for _ in range(2):
+        page.locator("#step-button").click()
+        page.wait_for_function("busy === false")
+    tab(page)
+    expect(page.locator("#device-head-body tr")).to_have_count(1)
+    expect(page.locator("#device-head-status")).to_contain_text("current committed cylinder 50")
+    assert page.evaluate("JSON.parse(resultsJson).devices.disk0.active_operation.kind") == "REQUEST_SEEK"
+    run(page)
+    tab(page)
+    expect(page.locator("#device-head-body tr")).to_have_count(1)
+    expect(page.locator('#device-head-plot [data-event="SEEK_COMPLETED"]')).to_have_count(0)
+    expect(page.locator("#device-head-status")).to_contain_text("0 cylinders")
+    expect(page.locator("#device-timeline")).to_contain_text("aborted")
+
+
+def test_head_disk_selection_geometry_and_keyboard_access(page: Page, device_url: str) -> None:
+    """Independent disks retain selection on redraw and expose native keyboard controls."""
+    data = workload()
+    data["devices"].append({"device_id": "disk1", "device_type": "DISK",
+        "disk": {"min_cylinder": 100, "max_cylinder": 199, "initial_head": 150}})
+    page.goto(device_url)
+    page.evaluate("data => loadWorkload(data)", data)
+    run(page)
+    tab(page)
+    select = page.get_by_label("Disk for head-position plot", exact=True)
+    expect(select.locator("option")).to_have_count(2)
+    select.select_option("disk1")
+    expect(page.locator("#device-head-status")).to_contain_text("cylinder 150")
+    expect(page.locator("#device-head-body tr")).to_have_count(1)
+    expect(page.locator("#device-head-plot desc")).to_contain_text("100 through 199")
+    assert page.locator("#device-head-plot text").all_text_contents()[:2] == ["100", "199"]
+    page.evaluate("renderDeviceResults(JSON.parse(resultsJson))")
+    expect(select).to_have_value("disk1")
+    select.focus()
+    expect(select).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(page.get_by_role("region", name="Committed disk-head position plot", exact=True)).to_be_focused()
+    select.select_option("disk0")
+    expect(page.locator("#device-head-plot desc")).to_contain_text("0 through 99")
+    expect(page.locator("#device-head-status")).to_contain_text("cylinder 60")
+
+
+@pytest.mark.parametrize("peripheral", [False, True])
+def test_head_plot_no_disk_empty_state(page: Page, device_url: str, peripheral: bool) -> None:
+    data = peripheral_workload(1)
+    if not peripheral:
+        data.pop("devices")
+        data["processes"][0].pop("device_requests")
+    page.goto(device_url)
+    tab(page)
+    expect(page.locator("#device-head-status")).to_contain_text("Start a simulation")
+    page.evaluate("data => loadWorkload(data)", data)
+    run(page)
+    tab(page)
+    expect(page.get_by_label("Disk for head-position plot", exact=True)).to_be_disabled()
+    expect(page.locator("#device-head-status")).to_contain_text("No disks configured")
+    expect(page.locator("#device-head-plot svg")).to_have_count(0)
+    assert page.evaluate("JSON.parse(resultsJson).device_head_history") == {}
+
+
+def test_zero_time_same_timestamp_head_plot_preserves_all_commits(page: Page, device_url: str) -> None:
+    """Same-time and repeated cylinders remain explicit in sequence, never time-jittered."""
+    from src.core.process import Process
+    from src.core.simulation import SimulationEngine
+    from src.managers.device import DeviceManager
+    from tests.test_device_manager import config, drain, spec
+    device = DeviceManager([config(seek=0, service=0)])
+    engine = SimulationEngine([Process("P", 0, 1)], device_manager=device)
+    for index, cylinder in enumerate((60, 60, 50, 60)):
+        device.submit_request(str(index), spec(cylinder), 0)
+    assert drain(device) == 0
+    engine.apply_device_update()
+    result = engine.results()
+    page.goto(device_url)
+    tab(page)
+    page.evaluate("snapshot => renderDeviceResults(snapshot)", result)
+    expect(page.locator("#device-head-body tr")).to_have_count(4)
+    markers = page.locator("#device-head-plot [data-sequence]")
+    expect(markers).to_have_count(4)
+    assert markers.evaluate_all("nodes => nodes.map(node => Number(node.getAttribute('cx')))") == [76] * 4
+    assert page.locator("#device-head-plot .device-head-step").get_attribute("d").endswith(" H76")
+    expect(page.locator("#device-head-status")).to_contain_text("30 cylinders")
+    assert page.locator("#device-head-plot svg").evaluate("svg => !/NaN|Infinity/.test(svg.outerHTML)")

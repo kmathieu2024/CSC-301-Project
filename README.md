@@ -1365,6 +1365,54 @@ interval arithmetic, SCAN reversals, queue waits, and process blocking totals.
 Independent queued-cylinder fixtures (0–99, head 50, UP, requests 60/20/70) produce
 movement of 100 for FCFS, 70 for SSTF, and 128 for SCAN.
 
+### Committed disk-head history
+
+Standalone `DeviceManager.head_history(timestamp)` and snapshot `head_history`
+project disk positions from the existing operation timeline. Engine/API responses
+and JSON exports expose the same data as `device_head_history`, keyed by disk ID:
+
+```json
+{"device_head_history": {"disk0": [
+  {"sequence": 0, "timestamp": 0, "cylinder": 50, "event": "INITIAL",
+   "movement": 0, "source_cylinder": null, "target_cylinder": 50,
+   "request_id": null},
+  {"sequence": 1, "timestamp": 10, "cylinder": 60, "event": "SEEK_COMPLETED",
+   "movement": 10, "source_cylinder": 50, "target_cylinder": 60,
+   "request_id": "request-0"}
+]}}
+```
+
+The initial point uses the run/reset epoch. Each completed `REQUEST_SEEK` or
+`SCAN_ENDPOINT` operation adds a point at its actual completion timestamp;
+endpoint points use `SCAN_ENDPOINT_COMPLETED` and have no owning request.
+Per-disk sequence starts at zero and preserves callback order at equal times.
+Times use simulation units; cylinders and movement use cylinder units.
+Printers/keyboards have no entries. Returned lists and records are detached.
+
+This is committed position, not a continuous physical seek trajectory. Active or
+aborted seeks/endpoint travel add no movement point, even if an active snapshot
+has reached the operation's due timestamp. A completed seek remains recorded if
+subsequent service fails or is cancelled. Zero-duration movement commits remain
+visible; a zero-distance request goes straight to service under existing semantics
+and creates no synthetic seek point. The sum of movement equals existing
+`head_movement`, and the last cylinder equals the current committed runtime head.
+Failure/recovery retain that head. Reset discards prior timeline/history and
+restores the initial point. Projection and result polling remain passive.
+
+The Device workspace provides a disk selector, labelled time/cylinder axes, a
+committed-position step plot, current cylinder and total movement, and an accessible
+history table. Circles identify initial/seek positions and diamonds identify SCAN endpoints.
+The plot holds the last committed cylinder through the snapshot time without
+adding a synthetic history record. Same-time points may overlap visually; their
+full sequence is available in the table. The selector and scroll region support
+keyboard access; no chart dependency is required. No-disk workloads show an empty
+state. Partial results, reset responses, and JSON exports use the same history.
+
+The demonstration commits `(time, cylinder)` values
+`(0,50), (10,60), (34,82), (53,99), (132,20), (155,0), (225,70),
+(257,99), (316,40)` and holds cylinder 40 through final time 319. Total movement
+remains 306 cylinders; printer failure/recovery does not alter this disk trajectory.
+
 ### Scheduled Device lifecycle controls
 
 Workloads may include an optional top-level `device_events` array alongside
@@ -1410,7 +1458,7 @@ The Device workspace supports adding, editing, cancelling drafts, and removing
 controls. Invalid edits/imports retain accepted configuration and results; controls
 lock during execution. Device history, failure/recovery timeline markers, outcomes,
 and unavailable-time metrics show actual effects. Recovery is visible as
-`device_idle` with previous state FAILED. No disk-head plot is added in this phase.
+`device_idle` with previous state FAILED. Disk-head history follows the committed-position rules described above.
 
 Only one synchronous device request per CPU offset is supported. There is no SSTF
 aging or automatic retry. Positive operation durations must advance their floating

@@ -644,6 +644,41 @@ class DeviceManager:
             "elapsed_time": elapsed, "devices": devices, "requests": request_metrics,
         })
 
+    def head_history(self, timestamp: float) -> dict[str, list[dict[str, Any]]]:
+        """Project committed disk positions from this run's operation timeline.
+
+        Initial points use the reset epoch. Only completed REQUEST_SEEK and
+        SCAN_ENDPOINT records commit positions, including zero-duration travel.
+        Active/aborted operations and service do not create movement points.
+        Per-disk sequence preserves callback order at identical timestamps.
+        Reads return fresh containers and never advance runtime or notifications.
+        """
+        self._check_time(timestamp)
+        history = {
+            key: [{"sequence": 0, "timestamp": self._epoch,
+                   "cylinder": config.disk.initial_head, "event": "INITIAL",
+                   "movement": 0, "source_cylinder": None,
+                   "target_cylinder": config.disk.initial_head, "request_id": None}]
+            for key, config in sorted(self._configs.items()) if config.disk is not None
+        }
+        events = {"REQUEST_SEEK": "SEEK_COMPLETED",
+                  "SCAN_ENDPOINT": "SCAN_ENDPOINT_COMPLETED"}
+        for operation in self._timeline:
+            if (operation["status"] != "completed"
+                    or operation["kind"] not in events):
+                continue
+            points = history[operation["device_id"]]
+            points.append({
+                "sequence": len(points), "timestamp": operation["end"],
+                "cylinder": operation["target_cylinder"],
+                "event": events[operation["kind"]],
+                "movement": operation["head_movement"],
+                "source_cylinder": operation["source_cylinder"],
+                "target_cylinder": operation["target_cylinder"],
+                "request_id": operation["request_id"],
+            })
+        return history
+
     def snapshot(self, timestamp: float) -> dict[str, Any]:
         """Return detached JSON-safe configuration, state, metrics, and histories."""
         metrics = self.metrics(timestamp)
@@ -656,6 +691,7 @@ class DeviceManager:
             "devices": _json(self._devices), "requests": _json(self._requests),
             "metrics": metrics, "events": deepcopy(self._events),
             "timeline": deepcopy(self._timeline) + active,
+            "head_history": self.head_history(timestamp),
             "notifications": _json(self._notifications),
         }
 
