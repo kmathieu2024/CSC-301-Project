@@ -1,0 +1,59 @@
+{
+  "algorithm": "FCFS",
+  "configuration": {
+    "context_switch_cost": 0
+  },
+  "memory": {
+    "enabled": false
+  },
+  "network": {
+    "enabled": true,
+    "nodes": [
+      {
+        "node_id": "a"
+      },
+      {
+        "node_id": "b"
+      }
+    ],
+    "links": [
+      {
+        "link_id": "ab",
+        "source": "a",
+        "destination": "b",
+        "bandwidth_bytes_per_time_unit": 100,
+        "propagation_delay": 0,
+        "routing_cost": 1,
+        "queue_policy": "FIFO",
+        "queue_capacity_packets": 0
+      }
+    ],
+    "hop_limit": 16
+  },
+  "processes": [
+    {
+      "pid": "A",
+      "arrival_time": 0,
+      "burst_time": 1,
+      "network_requests": {
+        "0": {
+          "source": "a",
+          "destination": "b",
+          "size_bytes": 100
+        }
+      }
+    },
+    {
+      "pid": "B",
+      "arrival_time": 0,
+      "burst_time": 1,
+      "network_requests": {
+        "0": {
+          "source": "a",
+          "destination": "b",
+          "size_bytes": 100
+        }
+      }
+    }
+  ]
+}

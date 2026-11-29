@@ -193,6 +193,17 @@ def test_deterministic_failure_demo_reroutes_and_matches_hand_calculation(
     assert result["network_outcomes"]["packet-1"]["timestamp"] == 2.5
     links = result["network_metrics"]["links"]
     assert [links[key]["busy_time"] for key in ("ab", "ac", "cb")] == [0.5, 1, 1]
+    metrics = result["network_metrics"]
+    assert metrics["jitter"] is None
+    assert (metrics["delivery_rate_percent"], metrics["drop_rate_percent"]) == (50, 0)
+    assert metrics["nodes"] == {
+        "a": {"bytes_transmitted": 150, "bytes_received": 0},
+        "b": {"bytes_transmitted": 0, "bytes_received": 100},
+        "c": {"bytes_transmitted": 100, "bytes_received": 100},
+        "d": {"bytes_transmitted": 0, "bytes_received": 0}}
+    assert sum(n["bytes_transmitted"] for n in metrics["nodes"].values()) == 250
+    assert sum(n["bytes_received"] for n in metrics["nodes"].values()) == 200
+    json.dumps(result, allow_nan=False)
     assert result["network_metrics"]["delivered_payload_bytes"] == 100
     assert result["network_metrics"]["goodput"] == 100 / 3.5
     assert result["network_metrics"]["throughput"] == 1 / 3.5
@@ -657,3 +668,89 @@ def test_scheduled_intermediate_node_failure_reroutes_upstream_waiter(
     assert result["network_packets"]["packet-1"]["path"] == ["ab"]
     assert [p["blocked_time"] for p in result["processes"]] == [0.5, 1.5]
     assert result["current_time"] == 2.5
+
+
+def metrics_demo(name: str) -> dict[str, Any]:
+    """Load the small deterministic jitter/drop fixtures, not policy experiments."""
+    return json.loads(Path(f"test_data/milestone4/{name}.json").read_text())
+
+
+@pytest.mark.parametrize("name, final_time, delivered, dropped, jitter, rate, drop, wire", [
+    ("network_jitter", 4, 3, 0, 1, 100, 0, 300),
+    ("network_drop", 2, 1, 1, None, 50, 50, 100),
+])
+def test_numeric_metric_fixtures_step_run_and_exact_replay(
+    client: FlaskClient, name: str, final_time: float, delivered: int, dropped: int,
+    jitter: float | None, rate: float, drop: float, wire: float,
+) -> None:
+    data = metrics_demo(name)
+    assert client.post("/api/validate", json=data).status_code == 200
+    initial = client.post("/api/start", json=data).get_json()["network_metrics"]
+    assert initial["jitter"] is initial["delivery_rate_percent"] is initial["drop_rate_percent"] is None
+    assert all(n["bytes_transmitted"] == n["bytes_received"] == 0 for n in initial["nodes"].values())
+    result = client.post("/api/run").get_json()
+    metrics = result["network_metrics"]
+    assert result["current_time"] == final_time
+    assert (metrics["delivered"], metrics["dropped"], metrics["jitter"]) == (delivered, dropped, jitter)
+    assert metrics["delivery_rate_percent"] == rate and metrics["drop_rate_percent"] == drop
+    assert metrics["nodes"] == {"a": {"bytes_transmitted": wire, "bytes_received": 0},
+                                "b": {"bytes_transmitted": 0, "bytes_received": wire}}
+    if name == "network_jitter":
+        assert [p["delivery_latency"] for p in metrics["packets"].values()] == [1, 2, 3]
+    else:
+        assert metrics["reason_counts"]["QUEUE_FULL"] == 1
+    json.dumps(result, allow_nan=False)
+    reset = client.post("/api/reset").get_json()
+    assert reset["network_metrics"] == initial
+    engine = simulator_api.engine
+    for _ in range(50):
+        engine.results()
+        response = client.post("/api/step")
+        assert response.status_code == 200
+        if not engine._unfinished():
+            break
+    else:
+        pytest.fail("Metric fixture failed to terminate")
+    assert response.get_json() == result
+
+
+def test_partial_metrics_bytes_are_passive_and_reset_to_zero(client: FlaskClient) -> None:
+    assert client.post("/api/start", json=workload()).status_code == 200
+    client.post("/api/step")
+    client.post("/api/step")
+    engine = simulator_api.engine
+    engine.advance_time(0.5)
+    before = deepcopy(vars(engine.network_manager))
+    partial = engine.results()
+    assert partial["network_metrics"]["nodes"]["a"]["bytes_transmitted"] == 50
+    assert partial["network_metrics"]["nodes"]["b"]["bytes_received"] == 0
+    assert partial["network_metrics"]["delivery_rate_percent"] == 0
+    assert vars(engine.network_manager) == before
+    json.dumps(partial, allow_nan=False)
+    complete = client.post("/api/run").get_json()["network_metrics"]
+    assert complete["nodes"]["b"]["bytes_received"] == 100
+    reset = client.post("/api/reset").get_json()["network_metrics"]
+    assert reset["nodes"]["a"]["bytes_transmitted"] == 0
+    assert reset["delivery_rate_percent"] is None
+    assert client.post("/api/run").get_json()["network_metrics"] == complete
+
+
+@pytest.mark.parametrize("allowed", [False, True])
+def test_metric_denominators_exclude_security_denied_requests(client: FlaskClient, allowed: bool) -> None:
+    data = metrics_demo("network_jitter")
+    data["security"] = {"enabled": True,
+        "roles": [{"name": "sender", "permissions": ["network:send"] if allowed else []}],
+        "users": [{"username": p["pid"], "roles": ["sender"]} for p in data["processes"]]}
+    assert client.post("/api/start", json=data).status_code == 200
+    result = client.post("/api/run").get_json()
+    metrics = result["network_metrics"]
+    assert metrics["submitted"] == (3 if allowed else 0)
+    assert metrics["delivery_rate_percent"] == (100 if allowed else None)
+    assert metrics["drop_rate_percent"] == (0 if allowed else None)
+    assert metrics["jitter"] == (1 if allowed else None)
+    assert metrics["nodes"]["a"]["bytes_transmitted"] == (300 if allowed else 0)
+    assert len(result["security_events"]) == 3
+    assert len(result["network_outcomes"]) == 3
+    if not allowed:
+        assert result["network_packets"] == {}
+        assert all(outcome["outcome"] == "DENIED" for outcome in result["network_outcomes"].values())

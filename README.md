@@ -1730,6 +1730,56 @@ only fully serialized hop payloads. Propagation does not count as link busy time
 Zero-denominator rates and unrepresentable derived metrics are JSON `null`,
 displayed as `—`, without substituting an incorrect zero or emitting Infinity/NaN.
 
+The additive `network_metrics` fields `jitter`, `delivery_rate_percent`,
+`drop_rate_percent`, and `nodes` are available in standalone metrics/snapshots,
+engine/API responses, partial results, reset responses, and full JSON exports:
+
+```json
+{"jitter": null, "delivery_rate_percent": 50, "drop_rate_percent": 0,
+ "nodes": {"a": {"bytes_transmitted": 150, "bytes_received": 0},
+           "b": {"bytes_transmitted": 0, "bytes_received": 100}}}
+```
+
+Jitter measures variation; it does not introduce random delay. For each DELIVERED
+packet, delay = finished_at − submitted_at, including queue wait, serialization,
+and propagation. Group by original `(source, destination)` and sort by stable
+packet submission sequence, not completion order. Within a flow, sum
+`abs(delay[i] - delay[i-1])`. Aggregate jitter is total absolute variation across
+flows divided by the total number of valid adjacent pairs. Singleton flows add
+no pairs; no pairs means JSON null, while equal adjacent delays yield numeric zero.
+Units are simulated time. Failed, dropped, cancelled, and in-flight packets are
+excluded. Priority delivery reordering does not change the submission-order rule.
+Only aggregate jitter is exposed; no optional per-flow interface is added.
+
+Delivery rate is `100 * delivered / submitted`; drop rate is
+`100 * dropped / submitted`. Both are percentages, not fractions, and are null
+when nothing has been submitted. Submitted includes accepted queued/in-flight and
+terminal packets, including immediate drops. Security-denied sends create no
+packet and do not enter the denominator. FAILED and CANCELLED remain distinct
+from DROPPED, so delivery/drop percentages need not sum to 100. Existing
+throughput, goodput, and delivery-latency definitions are unchanged.
+
+`nodes` contains every configured node in sorted ID order. `bytes_transmitted`
+sums outgoing per-link wire bytes before final numeric conversion. It includes
+fractional active serialization, interrupted transmissions, forwarding, and
+traffic whose propagation later fails. `bytes_received` counts one full payload
+per successfully committed hop arrival, including intermediate arrivals followed
+by forwarding, downstream failure, or a queue drop. Aborted propagation end times
+are not evidence of reception; committed packet paths are authoritative. Queued
+packets contribute no TX before serialization. Zero-hop local delivery contributes
+no wire TX/RX, although it still counts as delivered payload and a successful send.
+Parallel/full-duplex links are independent; positive-cost self-links are not used
+for local delivery. Failure/recovery never erase historical traffic; reset does.
+
+Node TX totals agree with aggregate wire traffic within normal float conversion
+precision. RX totals equal successful hop payload arrivals; neither is unique
+end-to-end payload. Exact arithmetic preserves representable aggregate results
+through large or tiny intermediates. Unrepresentable final metrics become JSON
+null, not Infinity or a fabricated zero. Backend results are not display-rounded.
+The dashboard shows jitter in simulation units, rates with `%`, and transmitted
+wire/successfully received bytes in the node table. Unavailable values display
+`—`; genuine zero displays `0` or `0%`. Projections remain detached and passive.
+
 The Network workspace supports topology/request/event editing, a directed graph
 with distinct parallel-link and self-link geometry, status tables, filtered packet
 and hop histories, queue/transport timelines, metrics, and events. Invalid edits
@@ -1745,5 +1795,22 @@ results and arithmetic are in
 With Security disabled or permitting both sends, AB fails at 0.5; the waiting
 packet reroutes through AC/CB and arrives at 2.5. One packet fails, one is delivered,
 and final simulation time is 3.5. AB/AC/CB busy times are 0.5/1/1; total wire traffic
-is 250 bytes while delivered payload is 100 bytes. Reset and replay reproduce the
+is 250 bytes while delivered payload is 100 bytes. Delivery rate is 50%, drop
+rate is 0%, and jitter is null (one delivered packet). Node TX/RX are a 150/0,
+b 0/100, c 100/100, and d 0/0; total RX is 200 bytes. Reset and replay reproduce the
 same results. Tests cover standalone, engine, API, and Chromium dashboard behavior.
+
+
+### Focused Network metric examples
+
+Import [`network_jitter.json`](test_data/milestone4/network_jitter.json) to send
+three 100-byte packets at time 0 over a 100-byte/time-unit FIFO link with zero
+propagation and capacity 4. Deliveries at 1, 2, and 3 have delays 1, 2, 3:
+jitter = (1 + 1) / 2 = 1 unit. Delivery/drop rates are 100%/0%, TX/RX are 300/300,
+and final simulation time is 4.
+
+Import [`network_drop.json`](test_data/milestone4/network_drop.json) for two sends
+at 0 with waiting capacity 0. One transmits and the other drops as QUEUE_FULL.
+Delivery/drop rates are 50%/50%, jitter is null, TX/RX are 100/100, and final time
+is 2. Both examples use existing Start/Step/Run/Reset controls and replay exactly.
+They are focused correctness fixtures, not the full policy experiments.

@@ -7,7 +7,7 @@ from threading import Thread
 from typing import Any
 
 import pytest
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Locator, Page, expect
 from werkzeug.serving import make_server
 
 import app as simulator_api
@@ -622,3 +622,133 @@ def test_positive_partial_metrics_use_current_snapshot_without_finishing_transpo
     expect(row.locator("td").nth(4)).to_have_text("100%")
     expect(page.locator("#network-timeline")).to_contain_text("0–1")
     assert result["network_metrics"]["delivered"] == 0
+
+
+def performance_value(page: Page, label: str) -> Locator:
+    """Read a metric by its accessible heading, independent of card position."""
+    return page.locator("#network-summary .metric").filter(
+        has=page.get_by_role("heading", name=label, exact=True)).locator("p")
+
+
+def test_failure_demo_new_metrics_node_table_and_export(page: Page, network_url: str) -> None:
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.goto(network_url)
+    load(page, failure_demo())
+    result = run(page)
+    tab(page)
+    expect(performance_value(page, "Delivery-delay jitter (simulation units)")).to_have_text("—")
+    expect(performance_value(page, "Delivery rate (% submitted)")).to_have_text("50%")
+    expect(performance_value(page, "Drop rate (% submitted)")).to_have_text("0%")
+    expect(performance_value(page, "Failed packets")).to_have_text("1")
+    expect(performance_value(page, "Dropped packets")).to_have_text("0")
+    for name, tx, rx in [("a", "150", "0"), ("b", "0", "100"),
+                         ("c", "100", "100"), ("d", "0", "0")]:
+        row = page.locator("#network-node-status-body tr").filter(
+            has=page.get_by_role("cell", name=name, exact=True))
+        expect(row.locator("td").nth(3)).to_have_text(tx)
+        expect(row.locator("td").nth(4)).to_have_text(rx)
+    region = page.get_by_role("region", name="Node availability", exact=True)
+    region.focus()
+    expect(region).to_be_focused()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    expect(page.get_by_role("columnheader", name="Transmitted wire bytes", exact=True)).to_be_visible()
+    tab(page, "Process")
+    with page.expect_download() as download:
+        page.locator("#export-results-button").click()
+    assert json.loads(Path(download.value.path()).read_text())["network_metrics"] == result["network_metrics"]
+
+
+@pytest.mark.parametrize("name,jitter,delivery,drop", [
+    ("network_jitter", "1", "100%", "0%"),
+    ("network_drop", "—", "50%", "50%"),
+])
+def test_numeric_metric_workloads_render_actual_values(
+    page: Page, network_url: str, name: str, jitter: str, delivery: str, drop: str,
+) -> None:
+    from tests.test_network_api import metrics_demo
+    page.goto(network_url)
+    load(page, metrics_demo(name))
+    run(page)
+    tab(page)
+    expect(performance_value(page, "Delivery-delay jitter (simulation units)")).to_have_text(jitter)
+    expect(performance_value(page, "Delivery rate (% submitted)")).to_have_text(delivery)
+    expect(performance_value(page, "Drop rate (% submitted)")).to_have_text(drop)
+    expect(page.locator("#network-history-body")).to_contain_text("DELIVERED")
+    if name == "network_drop":
+        expect(page.locator("#network-history-body")).to_contain_text("QUEUE_FULL")
+        expect(page.locator("#network-history-body")).to_contain_text("DROPPED")
+    else:
+        expect(page.locator("#network-node-status-body")).to_contain_text("300")
+
+
+def test_initial_partial_zero_jitter_and_reset_display(page: Page, network_url: str) -> None:
+    from tests.test_network_api import metrics_demo
+    data = metrics_demo("network_jitter")
+    for i, process in enumerate(data["processes"]):
+        process["arrival_time"] = 2 * i
+    page.goto(network_url)
+    load(page, data)
+    tab(page, "Process")
+    page.locator("#step-button").click()
+    page.wait_for_function("busy === false")
+    tab(page)
+    expect(performance_value(page, "Delivery rate (% submitted)")).to_have_text("—")
+    expect(performance_value(page, "Delivery-delay jitter (simulation units)")).to_have_text("—")
+    tab(page, "Process")
+    page.locator("#step-button").click()
+    page.wait_for_function("busy === false")
+    simulator_api.engine.advance_time(0.5)
+    page.evaluate("result => showResults(result)", simulator_api.engine.results())
+    tab(page)
+    expect(performance_value(page, "Delivery rate (% submitted)")).to_have_text("0%")
+    expect(performance_value(page, "Drop rate (% submitted)")).to_have_text("0%")
+    a = page.locator("#network-node-status-body tr").filter(has=page.get_by_role("cell", name="a", exact=True))
+    expect(a.locator("td").nth(3)).to_have_text("50")
+    result = run(page)
+    assert result["network_metrics"]["jitter"] == 0
+    tab(page)
+    expect(performance_value(page, "Delivery-delay jitter (simulation units)")).to_have_text("0")
+    tab(page, "Process")
+    page.locator("#reset-button").click()
+    page.wait_for_function("busy === false")
+    tab(page)
+    expect(performance_value(page, "Delivery-delay jitter (simulation units)")).to_have_text("—")
+    expect(performance_value(page, "Delivery rate (% submitted)")).to_have_text("—")
+    expect(a.locator("td").nth(3)).to_have_text("0")
+
+
+def test_unrepresentable_partial_node_bytes_display_unavailable(page: Page, network_url: str) -> None:
+    from src.core.process import Process
+    from src.core.simulation import SimulationEngine
+    from src.managers.network import NetworkManager
+    from tests.test_network_manager import config, spec
+    engine = SimulationEngine([Process("P", 0, 1, network_requests={0: spec(size_bytes=1)})],
+        network_manager=NetworkManager(config(bandwidth=1e-308, delay=0)))
+    engine.step()
+    engine.step()
+    engine.advance_time(5e-324)
+    result = engine.results()
+    assert result["network_metrics"]["nodes"]["a"]["bytes_transmitted"] is None
+    page.goto(network_url)
+    page.evaluate("result => renderNetworkResults(result)", result)
+    tab(page)
+    a = page.locator("#network-node-status-body tr").filter(has=page.get_by_role("cell", name="a", exact=True))
+    expect(a.locator("td").nth(3)).to_have_text("—")
+    expect(a.locator("td").nth(4)).to_have_text("0")
+    text = page.locator("#network-summary").inner_text()
+    assert "NaN" not in text and "Infinity" not in text and "—%" not in text
+
+
+def test_invalid_import_preserves_new_metric_display_and_export(page: Page, network_url: str) -> None:
+    from tests.test_network_api import metrics_demo
+    page.goto(network_url)
+    load(page, failure_demo())
+    run(page)
+    tab(page)
+    capture = "({results: resultsJson, summary: document.getElementById('network-summary').innerText, nodes: document.getElementById('network-node-status-body').innerText, exportDisabled: document.getElementById('export-results-button').disabled})"
+    before = page.evaluate(capture)
+    data = metrics_demo("network_jitter")
+    data["network"]["links"][0]["bandwidth_bytes_per_time_unit"] = False
+    message = page.evaluate("async data => {try {await loadWorkload(data); return null;} catch(e) {return e.message;}}", data)
+    assert message
+    assert page.evaluate(capture) == before
