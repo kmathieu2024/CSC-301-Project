@@ -126,6 +126,13 @@ command aliases documented in its status section. See the
 [Milestone 4 defect list](docs/milestone4_defects.md) and
 [final-month experiment plan](docs/milestone4_experiment_plan.md).
 
+Device and Network policy comparisons are available in the
+[experiment results](experiments/RESULTS.md), with exact workloads, raw results,
+reset-replay verification, CSV datasets and report-ready PNG/SVG figures. See
+[reproduction instructions](experiments/README.md). These deterministic
+comparisons do not include teammates' Memory experiments or imply a universally
+best policy.
+
 ## Development Workflow
 1. Create a branch for your assigned task.
 2. Make and test your changes.

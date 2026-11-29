@@ -1,6 +1,10 @@
 ﻿# Final-month experiment plan (#51)
 
-These experiments are planned. All times are simulated. For each case,
+The Device and Network experiments have been executed with exported inputs, raw
+results, reset replays, CSVs and figures; see [experiment results](../experiments/RESULTS.md)
+and [reproducibility instructions](../experiments/README.md). The Memory
+experiments remain planned and were not executed as part of that study.
+All times are simulated. For each case,
 record the commit SHA, workload ID and input JSON or trace, policy, configured
 parameters, seed if applicable, metrics with units, and the raw exported
 results. Keep one CSV row per case and policy plus the corresponding event or

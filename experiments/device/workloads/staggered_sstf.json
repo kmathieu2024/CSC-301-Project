@@ -1,0 +1,103 @@
+{
+  "algorithm": "FCFS",
+  "configuration": {
+    "aging_interval": 4,
+    "context_switch_cost": 0,
+    "time_quantum": 4
+  },
+  "devices": [
+    {
+      "default_service_time": 2,
+      "device_id": "disk0",
+      "device_type": "DISK",
+      "disk": {
+        "initial_direction": "UP",
+        "initial_head": 50,
+        "max_cylinder": 99,
+        "min_cylinder": 0,
+        "seek_time_per_cylinder": 1
+      },
+      "policy": "SSTF"
+    }
+  ],
+  "memory": {
+    "enabled": false
+  },
+  "processes": [
+    {
+      "arrival_time": 0,
+      "burst_time": 1,
+      "device_requests": {
+        "0": {
+          "cylinder": 60,
+          "device_id": "disk0",
+          "operation": "READ"
+        }
+      },
+      "pid": "D0"
+    },
+    {
+      "arrival_time": 1,
+      "burst_time": 1,
+      "device_requests": {
+        "0": {
+          "cylinder": 20,
+          "device_id": "disk0",
+          "operation": "READ"
+        }
+      },
+      "pid": "D1"
+    },
+    {
+      "arrival_time": 2,
+      "burst_time": 1,
+      "device_requests": {
+        "0": {
+          "cylinder": 70,
+          "device_id": "disk0",
+          "operation": "READ"
+        }
+      },
+      "pid": "D2"
+    },
+    {
+      "arrival_time": 3,
+      "burst_time": 1,
+      "device_requests": {
+        "0": {
+          "cylinder": 18,
+          "device_id": "disk0",
+          "operation": "READ"
+        }
+      },
+      "pid": "D3"
+    },
+    {
+      "arrival_time": 4,
+      "burst_time": 1,
+      "device_requests": {
+        "0": {
+          "cylinder": 72,
+          "device_id": "disk0",
+          "operation": "READ"
+        }
+      },
+      "pid": "D4"
+    },
+    {
+      "arrival_time": 5,
+      "burst_time": 1,
+      "device_requests": {
+        "0": {
+          "cylinder": 74,
+          "device_id": "disk0",
+          "operation": "READ"
+        }
+      },
+      "pid": "D5"
+    }
+  ],
+  "security": {
+    "enabled": false
+  }
+}

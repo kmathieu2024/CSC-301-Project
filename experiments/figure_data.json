@@ -1,0 +1,840 @@
+[
+  {
+    "id": "device/head_movement",
+    "kind": "grouped",
+    "policies": [
+      "FCFS",
+      "SSTF",
+      "SCAN"
+    ],
+    "title": "Committed disk-head movement",
+    "values": [
+      {
+        "policy": "FCFS",
+        "y": [
+          100.0,
+          208.0
+        ]
+      },
+      {
+        "policy": "SSTF",
+        "y": [
+          70.0,
+          80.0
+        ]
+      },
+      {
+        "policy": "SCAN",
+        "y": [
+          128.0,
+          130.0
+        ]
+      }
+    ],
+    "workloads": [
+      "simultaneous",
+      "staggered"
+    ],
+    "ylabel": "Movement (cylinders)"
+  },
+  {
+    "id": "device/turnaround",
+    "kind": "grouped",
+    "policies": [
+      "FCFS",
+      "SSTF",
+      "SCAN"
+    ],
+    "title": "Device request turnaround",
+    "values": [
+      {
+        "policy": "FCFS",
+        "y": [
+          57.333333333333336,
+          125.5
+        ]
+      },
+      {
+        "policy": "SSTF",
+        "y": [
+          37.333333333333336,
+          43.5
+        ]
+      },
+      {
+        "policy": "SCAN",
+        "y": [
+          56.666666666666664,
+          60.166666666666664
+        ]
+      }
+    ],
+    "workloads": [
+      "simultaneous",
+      "staggered"
+    ],
+    "ylabel": "Mean turnaround (simulation units)"
+  },
+  {
+    "id": "network/delivery_latency",
+    "kind": "grouped",
+    "policies": [
+      "FIFO",
+      "PRIORITY"
+    ],
+    "title": "Delivered-packet latency",
+    "values": [
+      {
+        "policy": "FIFO",
+        "y": [
+          5.125,
+          5.125
+        ]
+      },
+      {
+        "policy": "PRIORITY",
+        "y": [
+          5.125,
+          5.125
+        ]
+      }
+    ],
+    "workloads": [
+      "nominal",
+      "overload"
+    ],
+    "ylabel": "Mean delivery latency (simulation units)"
+  },
+  {
+    "id": "network/jitter",
+    "kind": "grouped",
+    "policies": [
+      "FIFO",
+      "PRIORITY"
+    ],
+    "title": "Submission-ordered delivery-delay jitter",
+    "values": [
+      {
+        "policy": "FIFO",
+        "y": [
+          1.75,
+          1.75
+        ]
+      },
+      {
+        "policy": "PRIORITY",
+        "y": [
+          3.25,
+          3.25
+        ]
+      }
+    ],
+    "workloads": [
+      "nominal",
+      "overload"
+    ],
+    "ylabel": "Jitter (simulation units)"
+  },
+  {
+    "id": "device/queue_wait",
+    "kind": "panels",
+    "panels": [
+      {
+        "policies": [
+          "FCFS",
+          "SSTF",
+          "SCAN"
+        ],
+        "title": "Mean wait",
+        "values": [
+          {
+            "policy": "FCFS",
+            "y": [
+              22.0,
+              88.83333333333333
+            ]
+          },
+          {
+            "policy": "SSTF",
+            "y": [
+              12.0,
+              28.166666666666668
+            ]
+          },
+          {
+            "policy": "SCAN",
+            "y": [
+              21.666666666666668,
+              40.666666666666664
+            ]
+          }
+        ],
+        "workloads": [
+          "simultaneous",
+          "staggered"
+        ],
+        "ylabel": "Queue wait (simulation units)"
+      },
+      {
+        "policies": [
+          "FCFS",
+          "SSTF",
+          "SCAN"
+        ],
+        "title": "Maximum wait",
+        "values": [
+          {
+            "policy": "FCFS",
+            "y": [
+              54.0,
+              211.0
+            ]
+          },
+          {
+            "policy": "SSTF",
+            "y": [
+              24.0,
+              85.0
+            ]
+          },
+          {
+            "policy": "SCAN",
+            "y": [
+              53.0,
+              135.0
+            ]
+          }
+        ],
+        "workloads": [
+          "simultaneous",
+          "staggered"
+        ],
+        "ylabel": "Queue wait (simulation units)"
+      }
+    ],
+    "title": "Device request queue waiting"
+  },
+  {
+    "id": "device/utilization_throughput",
+    "kind": "panels",
+    "panels": [
+      {
+        "policies": [
+          "FCFS",
+          "SSTF",
+          "SCAN"
+        ],
+        "title": "Disk utilization",
+        "values": [
+          {
+            "policy": "FCFS",
+            "y": [
+              99.06542056074767,
+              99.5475113122172
+            ]
+          },
+          {
+            "policy": "SSTF",
+            "y": [
+              98.7012987012987,
+              98.9247311827957
+            ]
+          },
+          {
+            "policy": "SCAN",
+            "y": [
+              99.25925925925925,
+              99.3006993006993
+            ]
+          }
+        ],
+        "workloads": [
+          "simultaneous",
+          "staggered"
+        ],
+        "ylabel": "Utilization (%)"
+      },
+      {
+        "policies": [
+          "FCFS",
+          "SSTF",
+          "SCAN"
+        ],
+        "title": "Device throughput",
+        "values": [
+          {
+            "policy": "FCFS",
+            "y": [
+              0.028037383177570093,
+              0.027149321266968326
+            ]
+          },
+          {
+            "policy": "SSTF",
+            "y": [
+              0.03896103896103896,
+              0.06451612903225806
+            ]
+          },
+          {
+            "policy": "SCAN",
+            "y": [
+              0.022222222222222223,
+              0.04195804195804196
+            ]
+          }
+        ],
+        "workloads": [
+          "simultaneous",
+          "staggered"
+        ],
+        "ylabel": "Completed requests / simulation unit"
+      }
+    ],
+    "title": "Disk activity and completions"
+  },
+  {
+    "id": "network/delivery_drop_rates",
+    "kind": "panels",
+    "panels": [
+      {
+        "policies": [
+          "FIFO",
+          "PRIORITY"
+        ],
+        "title": "Delivered / submitted",
+        "values": [
+          {
+            "policy": "FIFO",
+            "y": [
+              100.0,
+              66.66666666666667
+            ]
+          },
+          {
+            "policy": "PRIORITY",
+            "y": [
+              100.0,
+              66.66666666666667
+            ]
+          }
+        ],
+        "workloads": [
+          "nominal",
+          "overload"
+        ],
+        "ylabel": "Delivery rate (%)"
+      },
+      {
+        "policies": [
+          "FIFO",
+          "PRIORITY"
+        ],
+        "title": "Dropped / submitted",
+        "values": [
+          {
+            "policy": "FIFO",
+            "y": [
+              0.0,
+              33.333333333333336
+            ]
+          },
+          {
+            "policy": "PRIORITY",
+            "y": [
+              0.0,
+              33.333333333333336
+            ]
+          }
+        ],
+        "workloads": [
+          "nominal",
+          "overload"
+        ],
+        "ylabel": "Drop rate (%)"
+      }
+    ],
+    "title": "Accepted-packet outcomes"
+  },
+  {
+    "id": "network/throughput_goodput",
+    "kind": "panels",
+    "panels": [
+      {
+        "policies": [
+          "FIFO",
+          "PRIORITY"
+        ],
+        "title": "Throughput",
+        "values": [
+          {
+            "policy": "FIFO",
+            "y": [
+              0.47058823529411764,
+              0.47058823529411764
+            ]
+          },
+          {
+            "policy": "PRIORITY",
+            "y": [
+              0.47058823529411764,
+              0.47058823529411764
+            ]
+          }
+        ],
+        "workloads": [
+          "nominal",
+          "overload"
+        ],
+        "ylabel": "Delivered packets / simulation unit"
+      },
+      {
+        "policies": [
+          "FIFO",
+          "PRIORITY"
+        ],
+        "title": "Goodput",
+        "values": [
+          {
+            "policy": "FIFO",
+            "y": [
+              94.11764705882354,
+              94.11764705882354
+            ]
+          },
+          {
+            "policy": "PRIORITY",
+            "y": [
+              94.11764705882354,
+              94.11764705882354
+            ]
+          }
+        ],
+        "workloads": [
+          "nominal",
+          "overload"
+        ],
+        "ylabel": "Unique delivered bytes / simulation unit"
+      }
+    ],
+    "title": "Delivered packets and unique payload"
+  },
+  {
+    "id": "device/head_trajectories",
+    "kind": "trajectories",
+    "panels": [
+      {
+        "series": [
+          {
+            "cylinder": [
+              50.0,
+              60.0,
+              20.0,
+              70.0
+            ],
+            "event": [
+              "INITIAL",
+              "SEEK_COMPLETED",
+              "SEEK_COMPLETED",
+              "SEEK_COMPLETED"
+            ],
+            "hold_until": 107.0,
+            "policy": "FCFS",
+            "time": [
+              0.0,
+              10.0,
+              52.0,
+              104.0
+            ]
+          },
+          {
+            "cylinder": [
+              50.0,
+              60.0,
+              70.0,
+              20.0
+            ],
+            "event": [
+              "INITIAL",
+              "SEEK_COMPLETED",
+              "SEEK_COMPLETED",
+              "SEEK_COMPLETED"
+            ],
+            "hold_until": 77.0,
+            "policy": "SSTF",
+            "time": [
+              0.0,
+              10.0,
+              22.0,
+              74.0
+            ]
+          },
+          {
+            "cylinder": [
+              50.0,
+              60.0,
+              70.0,
+              99.0,
+              20.0
+            ],
+            "event": [
+              "INITIAL",
+              "SEEK_COMPLETED",
+              "SEEK_COMPLETED",
+              "SCAN_ENDPOINT_COMPLETED",
+              "SEEK_COMPLETED"
+            ],
+            "hold_until": 135.0,
+            "policy": "SCAN",
+            "time": [
+              0.0,
+              10.0,
+              22.0,
+              53.0,
+              132.0
+            ]
+          }
+        ],
+        "workload": "simultaneous"
+      },
+      {
+        "series": [
+          {
+            "cylinder": [
+              50.0,
+              60.0,
+              20.0,
+              70.0,
+              18.0,
+              72.0,
+              74.0
+            ],
+            "event": [
+              "INITIAL",
+              "SEEK_COMPLETED",
+              "SEEK_COMPLETED",
+              "SEEK_COMPLETED",
+              "SEEK_COMPLETED",
+              "SEEK_COMPLETED",
+              "SEEK_COMPLETED"
+            ],
+            "hold_until": 221.0,
+            "policy": "FCFS",
+            "time": [
+              0.0,
+              10.0,
+              52.0,
+              104.0,
+              158.0,
+              214.0,
+              218.0
+            ]
+          },
+          {
+            "cylinder": [
+              50.0,
+              60.0,
+              70.0,
+              72.0,
+              74.0,
+              20.0,
+              18.0
+            ],
+            "event": [
+              "INITIAL",
+              "SEEK_COMPLETED",
+              "SEEK_COMPLETED",
+              "SEEK_COMPLETED",
+              "SEEK_COMPLETED",
+              "SEEK_COMPLETED",
+              "SEEK_COMPLETED"
+            ],
+            "hold_until": 93.0,
+            "policy": "SSTF",
+            "time": [
+              0.0,
+              10.0,
+              22.0,
+              26.0,
+              30.0,
+              86.0,
+              90.0
+            ]
+          },
+          {
+            "cylinder": [
+              50.0,
+              60.0,
+              70.0,
+              72.0,
+              74.0,
+              99.0,
+              20.0,
+              18.0
+            ],
+            "event": [
+              "INITIAL",
+              "SEEK_COMPLETED",
+              "SEEK_COMPLETED",
+              "SEEK_COMPLETED",
+              "SEEK_COMPLETED",
+              "SCAN_ENDPOINT_COMPLETED",
+              "SEEK_COMPLETED",
+              "SEEK_COMPLETED"
+            ],
+            "hold_until": 143.0,
+            "policy": "SCAN",
+            "time": [
+              0.0,
+              10.0,
+              22.0,
+              26.0,
+              30.0,
+              57.0,
+              136.0,
+              140.0
+            ]
+          }
+        ],
+        "workload": "staggered"
+      }
+    ],
+    "title": "Committed disk-head position (step, not physical interpolation)"
+  },
+  {
+    "id": "device/wait_distributions",
+    "kind": "boxes",
+    "panels": [
+      {
+        "policies": [
+          "FCFS",
+          "SSTF",
+          "SCAN"
+        ],
+        "values": [
+          [
+            0.0,
+            12.0,
+            54.0
+          ],
+          [
+            0.0,
+            24.0,
+            12.0
+          ],
+          [
+            0.0,
+            53.0,
+            12.0
+          ]
+        ],
+        "workload": "simultaneous"
+      },
+      {
+        "policies": [
+          "FCFS",
+          "SSTF",
+          "SCAN"
+        ],
+        "values": [
+          [
+            0.0,
+            11.0,
+            52.0,
+            103.0,
+            156.0,
+            211.0
+          ],
+          [
+            0.0,
+            31.0,
+            10.0,
+            85.0,
+            20.0,
+            23.0
+          ],
+          [
+            0.0,
+            56.0,
+            10.0,
+            135.0,
+            20.0,
+            23.0
+          ]
+        ],
+        "workload": "staggered"
+      }
+    ],
+    "title": "Individual Device queue waits (small deterministic samples)"
+  },
+  {
+    "id": "network/priority_queue_wait",
+    "kind": "panels",
+    "panels": [
+      {
+        "policies": [
+          "FIFO",
+          "PRIORITY"
+        ],
+        "title": "nominal",
+        "values": [
+          {
+            "policy": "FIFO",
+            "y": [
+              3.5,
+              0.0,
+              3.5
+            ]
+          },
+          {
+            "policy": "PRIORITY",
+            "y": [
+              1.5,
+              0.0,
+              4.5
+            ]
+          }
+        ],
+        "workloads": [
+          "0 (high)",
+          "1",
+          "2 (low)"
+        ],
+        "ylabel": "Mean delivered queue wait (simulation units)"
+      },
+      {
+        "policies": [
+          "FIFO",
+          "PRIORITY"
+        ],
+        "title": "overload",
+        "values": [
+          {
+            "policy": "FIFO",
+            "y": [
+              3.5,
+              0.0,
+              3.5
+            ]
+          },
+          {
+            "policy": "PRIORITY",
+            "y": [
+              1.5,
+              0.0,
+              4.5
+            ]
+          }
+        ],
+        "workloads": [
+          "0 (high)",
+          "1",
+          "2 (low)"
+        ],
+        "ylabel": "Mean delivered queue wait (simulation units)"
+      }
+    ],
+    "title": "Delivered-packet waiting by priority (0 is highest)"
+  },
+  {
+    "id": "network/node_traffic",
+    "kind": "nodes",
+    "panels": [
+      {
+        "nodes": [
+          {
+            "node_id": "a",
+            "rx": 0.0,
+            "tx": 800.0
+          },
+          {
+            "node_id": "b",
+            "rx": 800.0,
+            "tx": 0.0
+          }
+        ],
+        "policy": "FIFO",
+        "workload": "nominal"
+      },
+      {
+        "nodes": [
+          {
+            "node_id": "a",
+            "rx": 0.0,
+            "tx": 800.0
+          },
+          {
+            "node_id": "b",
+            "rx": 800.0,
+            "tx": 0.0
+          }
+        ],
+        "policy": "PRIORITY",
+        "workload": "nominal"
+      },
+      {
+        "nodes": [
+          {
+            "node_id": "a",
+            "rx": 0.0,
+            "tx": 800.0
+          },
+          {
+            "node_id": "b",
+            "rx": 800.0,
+            "tx": 0.0
+          }
+        ],
+        "policy": "FIFO",
+        "workload": "overload"
+      },
+      {
+        "nodes": [
+          {
+            "node_id": "a",
+            "rx": 0.0,
+            "tx": 800.0
+          },
+          {
+            "node_id": "b",
+            "rx": 800.0,
+            "tx": 0.0
+          }
+        ],
+        "policy": "PRIORITY",
+        "workload": "overload"
+      }
+    ],
+    "title": "Per-node wire TX and successfully received payload"
+  },
+  {
+    "id": "network/link_utilization",
+    "kind": "grouped",
+    "policies": [
+      "FIFO",
+      "PRIORITY"
+    ],
+    "title": "Link AB serialization utilization",
+    "values": [
+      {
+        "policy": "FIFO",
+        "y": [
+          94.11764705882352,
+          94.11764705882352
+        ]
+      },
+      {
+        "policy": "PRIORITY",
+        "y": [
+          94.11764705882352,
+          94.11764705882352
+        ]
+      }
+    ],
+    "workloads": [
+      "nominal",
+      "overload"
+    ],
+    "ylabel": "Utilization (%)"
+  }
+]

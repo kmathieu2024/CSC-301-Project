@@ -1,0 +1,5 @@
+workload,policy,case_id,average_queue_length,busy_time,current_queue_length,idle_time,link_id,maximum_queue_length,queue_length_integral,serialized_bytes,unavailable_time,utilization,wire_bytes
+nominal,FIFO,nominal_fifo,1.2352941176470589,8.0,0,0.5,ab,3,10.5,800,0.0,0.9411764705882353,800.0
+nominal,PRIORITY,nominal_priority,1.2352941176470589,8.0,0,0.5,ab,3,10.5,800,0.0,0.9411764705882353,800.0
+overload,FIFO,overload_fifo,1.2352941176470589,8.0,0,0.5,ab,3,10.5,800,0.0,0.9411764705882353,800.0
+overload,PRIORITY,overload_priority,1.2352941176470589,8.0,0,0.5,ab,3,10.5,800,0.0,0.9411764705882353,800.0
