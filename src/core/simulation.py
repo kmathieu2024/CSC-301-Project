@@ -6,7 +6,10 @@ from typing import Any
 from urllib.parse import quote
 
 from src.core.process import Process, ProcessState
-from src.managers.device import DeviceManager, DeviceOperation, validate_request_offsets
+from src.managers.device import (
+    DeviceManager, DeviceOperation, DeviceEventAction, DeviceLifecycleEvent,
+    validate_device_events, validate_request_offsets,
+)
 from src.managers.memory.memory_manager import NoFrameAvailable
 from src.managers.file import FileManager
 from src.managers.process.scheduler import Scheduler, validate_processes
@@ -31,7 +34,8 @@ class SimulationEngine:
              scenario_id="default", seed=0, memory_manager=None,
              file_manager=None, device_manager: DeviceManager | None = None,
              security_manager=None, network_manager: NetworkManager | None = None,
-             network_events: Sequence[NetworkTopologyEvent] = ()):
+             network_events: Sequence[NetworkTopologyEvent] = (),
+             device_events: Sequence[DeviceLifecycleEvent] = ()):
 
         self.processes = list(processes)
         validate_processes(self.processes)
@@ -73,6 +77,10 @@ class SimulationEngine:
                 validate_request_offsets(
                     process.device_requests, process.burst_time, configs,
                 )
+        self.device_events = validate_device_events(
+            device_events, {key: r.config for key, r in device_manager.devices.items()}
+            if device_manager is not None else {},
+        )
         self.network_manager = network_manager
         if network_manager is None:
             if network_events:
@@ -178,6 +186,8 @@ class SimulationEngine:
                 "arrival",
                 process
             )
+        for event in self.device_events:
+            self.schedule_event(event.timestamp, "device_control", event)
         for event in self.network_events:
             self.schedule_event(event.timestamp, "network_topology", event)
 
@@ -215,7 +225,7 @@ class SimulationEngine:
 
         if event_type not in (
             "arrival", "unblock", "device_complete", "network_complete",
-            "network_topology",
+            "network_topology", "device_control",
         ):
             raise ValueError("Unsupported event type: " + event_type)
 
@@ -226,6 +236,11 @@ class SimulationEngine:
             device_id, operation = process
             request = self.device_manager.requests.get(operation.request_id)
             order_key = request.pid if request is not None else device_id
+        elif event_type == "device_control":
+            if (self.device_manager is None
+                    or not isinstance(process, DeviceLifecycleEvent)):
+                raise ValueError("Device controls require a configured Device event")
+            order_key = process.device_id
         elif event_type == "network_complete":
             order_key = self.network_manager.runtime.packets[process.packet_id].pid
         elif event_type == "network_topology":
@@ -280,6 +295,9 @@ class SimulationEngine:
 
             if event_type == "device_complete":
                 self._complete_device_operation(*process)
+                continue
+            if event_type == "device_control":
+                self._apply_device_event(process)
                 continue
             if event_type == "network_complete":
                 self._complete_network_operation(process)
@@ -383,9 +401,8 @@ class SimulationEngine:
     def _sync_device_state(self) -> None:
         """Deliver authoritative terminal notifications, including external aborts.
 
-        Standalone callers may fail/cancel through device_manager at the engine's
-        current_time, then call check_arrivals() or step(). No estimated unblock
-        is scheduled. Notification history and request ownership prevent repeats.
+        Called only at execution boundaries or by apply_device_update(). No
+        estimated unblock is scheduled. History and ownership prevent repeats.
         """
         if self.device_manager is None:
             return
@@ -396,6 +413,33 @@ class SimulationEngine:
             self._schedule_device(device_id)
         if affected:
             self._import_device_events(self.device_manager.snapshot(self.current_time))
+
+    def apply_device_update(self) -> None:
+        """Deliver external Device actions at current_time, never through results().
+
+        Call after fail_device(), cancel_request(), or recovery at the engine's
+        current timestamp. Device notification history is authoritative; no
+        update object is required. Delivery wakes matching owners once and
+        schedules eligible work. Step/check_arrivals also synchronize pending
+        actions. Unexpected synchronization failures require reset.
+        """
+        self._raise_if_failed()
+        if self.device_manager is None:
+            raise ValueError("Device updates require a device manager")
+        try:
+            self._sync_device_state()
+        except Exception as error:
+            self._fail_execution(error)
+
+    def _apply_device_event(self, event: DeviceLifecycleEvent) -> None:
+        """Apply strict lifecycle transitions and deliver at this event boundary."""
+        if event.action == DeviceEventAction.DEVICE_FAIL:
+            self.device_manager.fail_device(
+                event.device_id, self.current_time, event.reason,
+            )
+        else:
+            self.device_manager.recover_device(event.device_id, self.current_time)
+        self.apply_device_update()
 
     def _deliver_device_notifications(
         self, snapshot: dict[str, Any], *, defer_request_id: str | None = None,
@@ -1027,6 +1071,8 @@ class SimulationEngine:
                 old_state
             )
 
+            # Preserve the Device boundary formerly implicit in results().
+            self._sync_device_state()
             # Return the RUNNING state before executing the process.
             yield self.results()
 
@@ -1264,6 +1310,7 @@ class SimulationEngine:
             # Local delivery/drop can finish during submission. Deliver only
             # after on_cpu_stop so the process is readied exactly once.
             self._sync_network_state()
+            self._sync_device_state()
             yield self.results()
 
     def _sync_security_events(self) -> None:
@@ -1305,9 +1352,10 @@ class SimulationEngine:
 
     def _has_device_work(self) -> bool:
         """Committed movement survives cancellation; invalid callbacks do not."""
-        return self.device_manager is not None and any(
-            runtime.active_operation is not None or runtime.queue
-            for runtime in self.device_manager.devices.values()
+        return self.device_manager is not None and (
+            any(runtime.active_operation is not None or runtime.queue
+                for runtime in self.device_manager.devices.values())
+            or any(entry[3] == "device_control" for entry in self.event_queue)
         )
 
     @property
@@ -1405,10 +1453,7 @@ class SimulationEngine:
 
         return build_node(self.file_manager._root)
     def results(self):
-        # Calculate the final simulation results.
-
-        if self._execution_error is None:
-            self._sync_device_state()
+        """Return observational snapshots without delivering pending work."""
         device = (self.device_manager.snapshot(self.current_time)
                   if self.device_manager is not None else None)
 
@@ -1521,6 +1566,16 @@ class SimulationEngine:
                 key: self._observable_device_data(value)
                 for key, value in device["devices"].items()
             } if device else {},
+            "device_head_history": device["head_history"] if device else {},
+            "device_scheduled_events": [
+                {"timestamp": event.timestamp, "action": event.action.value,
+                 "device_id": event.device_id,
+                 **({"reason": event.reason} if event.reason is not None else {})}
+                for event in self.device_events
+            ],
+            "device_controls_pending": sum(
+                entry[3] == "device_control" for entry in self.event_queue
+            ),
             "device_requests": {
                 key: self._observable_device_data(value)
                 for key, value in device["requests"].items()

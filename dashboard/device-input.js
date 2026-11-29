@@ -1,6 +1,7 @@
 // Accepted device inputs are independent of form drafts and simulation snapshots.
 const deviceField = id => document.getElementById(id);
 let deviceDemoLoading = false;
+let deviceEventEditIndex = -1;
 const deviceInvalidDrafts = new Set();
 
 function deviceFormNumber(id, optional = false) {
@@ -71,7 +72,7 @@ function deviceRequestDraft() {
 
 function validateDeviceDrafts() {
     let valid = true;
-    for (const [id, validate] of [["device-config-error", deviceConfigDraft], ["device-request-error", deviceRequestDraft]]) {
+    for (const [id, validate] of [["device-config-error", deviceConfigDraft], ["device-request-error", deviceRequestDraft], ["device-event-error", deviceEventDraft]]) {
         if (!deviceInvalidDrafts.has(id)) continue;
         try { validate(); deviceField(id).textContent = ""; deviceInvalidDrafts.delete(id); }
         catch (error) { deviceField(id).textContent = error.message; valid = false; }
@@ -83,6 +84,7 @@ function clearDeviceDrafts() {
     deviceInvalidDrafts.clear();
     deviceField("device-form").reset();
     deviceField("device-request-form").reset();
+    clearDeviceEventDraft();
     for (const id of ["device-config-error", "device-request-error", "device-demo-status"]) deviceField(id).textContent = "";
     updateDeviceType();
 }
@@ -107,8 +109,9 @@ function renderDeviceInputs() {
             disk ? `${disk.min_cylinder}–${disk.max_cylinder}; head ${disk.initial_head} ${disk.initial_direction}; ${disk.seek_time_per_cylinder} units/cylinder` : "—"])
             row.insertCell().textContent = value;
         deviceAction(row.insertCell(), "Remove device " + device.device_id, () => {
-            if (processes.some(p => Object.values(p.device_requests || {}).some(r => r.device_id === device.device_id))) {
-                deviceField("device-config-error").textContent = "Remove requests referencing this device first.";
+            if (configuredDeviceEvents.some(e => e.device_id === device.device_id) ||
+                processes.some(p => Object.values(p.device_requests || {}).some(r => r.device_id === device.device_id))) {
+                deviceField("device-config-error").textContent = "Remove requests and events referencing this device first.";
                 return;
             }
             configuredDevices.splice(configuredDevices.indexOf(device), 1);
@@ -118,13 +121,15 @@ function renderDeviceInputs() {
     }
     if (!configuredDevices.length) renderMemoryTable("device-config-body", [], 6, "No devices configured.");
     for (const [id, values] of [["device-request-pid", processes.map(p => p.pid)],
-        ["device-request-target", configuredDevices.map(d => d.device_id)]]) {
+        ["device-request-target", configuredDevices.map(d => d.device_id)],
+        ["device-event-target", configuredDevices.map(d => d.device_id)]]) {
         const select = deviceField(id), previous = select.value;
         select.replaceChildren();
         for (const value of values) select.add(new Option(value, value));
         if (values.includes(previous)) select.value = previous;
     }
     updateDeviceTarget();
+    renderDeviceEventInputs();
     const requests = deviceField("device-input-body");
     requests.replaceChildren();
     for (const process of processes) for (const [offset, request] of Object.entries(process.device_requests || {}).sort((a,b) => Number(a[0])-Number(b[0]))) {
@@ -196,6 +201,74 @@ deviceField("load-device-demo").onclick = async () => {
     } catch (error) { deviceField("device-demo-status").textContent = error.message; }
     finally { deviceDemoLoading = false; deviceField("load-device-demo").disabled = busy; }
 };
+
+
+function updateDeviceEventAction() {
+    deviceField("device-event-reason").disabled = busy || deviceField("device-event-action").value !== "DEVICE_FAIL";
+}
+
+function clearDeviceEventDraft() {
+    deviceEventEditIndex = -1;
+    deviceField("device-event-form").reset();
+    deviceInvalidDrafts.delete("device-event-error");
+    deviceField("device-event-error").textContent = "";
+    deviceField("device-event-edit-status").textContent = "";
+    updateDeviceEventAction();
+}
+
+function deviceEventDraft() {
+    const event = {timestamp: deviceFormNumber("device-event-time"),
+        action: deviceField("device-event-action").value,
+        device_id: deviceField("device-event-target").value};
+    if (event.action === "DEVICE_FAIL") event.reason = deviceField("device-event-reason").value;
+    return validateDeviceEvents([event])[0];
+}
+
+function renderDeviceEventInputs() {
+    const body = deviceField("device-event-body");
+    body.replaceChildren();
+    configuredDeviceEvents.forEach((event, index) => {
+        const row = body.insertRow();
+        for (const value of [event.timestamp, event.action, event.device_id, event.reason ?? "—"])
+            row.insertCell().textContent = value;
+        const cell = row.insertCell(), edit = document.createElement("button");
+        edit.type = "button"; edit.className = "memory-secondary"; edit.textContent = "Edit";
+        edit.setAttribute("aria-label", "Edit Device event " + index);
+        edit.onclick = () => {
+            if (busy) return;
+            deviceEventEditIndex = index;
+            deviceField("device-event-time").value = event.timestamp;
+            deviceField("device-event-action").value = event.action;
+            deviceField("device-event-target").value = event.device_id;
+            deviceField("device-event-reason").value = event.reason ?? "";
+            deviceField("device-event-edit-status").textContent = "Editing event " + index;
+            updateDeviceEventAction();
+        };
+        cell.append(edit);
+        deviceAction(cell, "Remove Device event " + index, () => {
+            configuredDeviceEvents.splice(index, 1);
+            clearDeviceEventDraft(); renderDeviceInputs(); inputChanged();
+        });
+    });
+    if (!configuredDeviceEvents.length) renderMemoryTable("device-event-body", [], 5, "No scheduled Device controls.");
+}
+
+deviceField("device-event-form").onsubmit = event => {
+    event.preventDefault();
+    if (busy) return;
+    try {
+        const candidate = deviceEventDraft();
+        if (deviceEventEditIndex < 0) configuredDeviceEvents.push(candidate);
+        else configuredDeviceEvents[deviceEventEditIndex] = candidate;
+        clearDeviceEventDraft(); renderDeviceInputs(); inputChanged();
+    } catch (error) {
+        deviceInvalidDrafts.add("device-event-error");
+        deviceField("device-event-error").textContent = error.message;
+    }
+};
+deviceField("device-event-action").onchange = updateDeviceEventAction;
+deviceField("device-event-clear").onclick = () => { if (!busy) clearDeviceEventDraft(); };
 updateDeviceType();
+updateDeviceEventAction();
 renderDeviceInputs();
 clearDeviceResults();

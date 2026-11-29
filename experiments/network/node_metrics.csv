@@ -1,0 +1,9 @@
+workload,policy,case_id,bytes_received,bytes_transmitted,node_id
+nominal,FIFO,nominal_fifo,0.0,800.0,a
+nominal,FIFO,nominal_fifo,800.0,0.0,b
+nominal,PRIORITY,nominal_priority,0.0,800.0,a
+nominal,PRIORITY,nominal_priority,800.0,0.0,b
+overload,FIFO,overload_fifo,0.0,800.0,a
+overload,FIFO,overload_fifo,800.0,0.0,b
+overload,PRIORITY,overload_priority,0.0,800.0,a
+overload,PRIORITY,overload_priority,800.0,0.0,b

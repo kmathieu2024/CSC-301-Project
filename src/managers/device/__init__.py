@@ -5,6 +5,7 @@ uses json_inputs for workload conversion. See README.md, Device Manager inputs
 and execution, for configuration, metrics, dashboard use, and known limitations.
 """
 
+from .events import DeviceEventAction, DeviceLifecycleEvent, validate_device_events
 from .models import (
     DeviceConfig, DeviceOperation, DeviceRequest, DeviceRequestSpec, DeviceRuntime,
     DeviceState, DeviceType, DiskGeometry, OperationKind, RequestState,
@@ -18,6 +19,7 @@ from .scheduler import DeviceDecisionKind, DeviceSchedulingDecision, select_next
 from .device_manager import DeviceManager, DeviceNotification, OperationResult
 
 __all__ = [
+    "DeviceEventAction", "DeviceLifecycleEvent", "validate_device_events",
     "DeviceConfig", "DeviceOperation", "DeviceRequest", "DeviceRequestSpec",
     "DeviceRuntime", "DeviceState", "DeviceType", "DiskGeometry", "OperationKind",
     "RequestState", "ScanDirection", "SchedulingPolicy", "create_device_runtime",

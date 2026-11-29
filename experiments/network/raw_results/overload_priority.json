@@ -1,0 +1,1041 @@
+{
+  "case_id": "overload_priority",
+  "manager": "network",
+  "policy": "PRIORITY",
+  "result": {
+    "config": {
+      "hop_limit": 16,
+      "links": [
+        {
+          "bandwidth_bytes_per_time_unit": 100,
+          "destination": "b",
+          "link_id": "ab",
+          "propagation_delay": 0.5,
+          "queue_capacity_packets": 3,
+          "queue_policy": "PRIORITY",
+          "routing_cost": 1,
+          "source": "a"
+        }
+      ],
+      "nodes": [
+        {
+          "address": null,
+          "node_id": "a"
+        },
+        {
+          "address": null,
+          "node_id": "b"
+        }
+      ]
+    },
+    "delivered_notification_ids": [
+      "packet-0",
+      "packet-1",
+      "packet-2",
+      "packet-3",
+      "packet-4",
+      "packet-5"
+    ],
+    "events": [
+      {
+        "action": "PACKET_CREATE",
+        "duration": null,
+        "entity_id": "packet-0",
+        "event_type": "PACKET_CREATE",
+        "link_id": null,
+        "manager": "network",
+        "message": "",
+        "new_state": "AT_NODE",
+        "node_id": null,
+        "outcome": null,
+        "packet_id": "packet-0",
+        "pid": "N0",
+        "previous_state": null,
+        "scenario_id": "overload",
+        "timestamp": 0
+      },
+      {
+        "action": "PACKET_SEND",
+        "duration": null,
+        "entity_id": "packet-0",
+        "event_type": "PACKET_SEND",
+        "link_id": "ab",
+        "manager": "network",
+        "message": "",
+        "new_state": "TRANSMITTING",
+        "node_id": null,
+        "outcome": null,
+        "packet_id": "packet-0",
+        "pid": "N0",
+        "previous_state": null,
+        "scenario_id": "overload",
+        "timestamp": 0
+      },
+      {
+        "action": "PACKET_CREATE",
+        "duration": null,
+        "entity_id": "packet-1",
+        "event_type": "PACKET_CREATE",
+        "link_id": null,
+        "manager": "network",
+        "message": "",
+        "new_state": "AT_NODE",
+        "node_id": null,
+        "outcome": null,
+        "packet_id": "packet-1",
+        "pid": "N1",
+        "previous_state": null,
+        "scenario_id": "overload",
+        "timestamp": 0.25
+      },
+      {
+        "action": "PACKET_QUEUE",
+        "duration": null,
+        "entity_id": "packet-1",
+        "event_type": "PACKET_QUEUE",
+        "link_id": "ab",
+        "manager": "network",
+        "message": "",
+        "new_state": "QUEUED",
+        "node_id": null,
+        "outcome": null,
+        "packet_id": "packet-1",
+        "pid": "N1",
+        "previous_state": null,
+        "scenario_id": "overload",
+        "timestamp": 0.25
+      },
+      {
+        "action": "PACKET_CREATE",
+        "duration": null,
+        "entity_id": "packet-2",
+        "event_type": "PACKET_CREATE",
+        "link_id": null,
+        "manager": "network",
+        "message": "",
+        "new_state": "AT_NODE",
+        "node_id": null,
+        "outcome": null,
+        "packet_id": "packet-2",
+        "pid": "N2",
+        "previous_state": null,
+        "scenario_id": "overload",
+        "timestamp": 0.5
+      },
+      {
+        "action": "PACKET_QUEUE",
+        "duration": null,
+        "entity_id": "packet-2",
+        "event_type": "PACKET_QUEUE",
+        "link_id": "ab",
+        "manager": "network",
+        "message": "",
+        "new_state": "QUEUED",
+        "node_id": null,
+        "outcome": null,
+        "packet_id": "packet-2",
+        "pid": "N2",
+        "previous_state": null,
+        "scenario_id": "overload",
+        "timestamp": 0.5
+      },
+      {
+        "action": "PACKET_CREATE",
+        "duration": null,
+        "entity_id": "packet-3",
+        "event_type": "PACKET_CREATE",
+        "link_id": null,
+        "manager": "network",
+        "message": "",
+        "new_state": "AT_NODE",
+        "node_id": null,
+        "outcome": null,
+        "packet_id": "packet-3",
+        "pid": "N3",
+        "previous_state": null,
+        "scenario_id": "overload",
+        "timestamp": 0.75
+      },
+      {
+        "action": "PACKET_QUEUE",
+        "duration": null,
+        "entity_id": "packet-3",
+        "event_type": "PACKET_QUEUE",
+        "link_id": "ab",
+        "manager": "network",
+        "message": "",
+        "new_state": "QUEUED",
+        "node_id": null,
+        "outcome": null,
+        "packet_id": "packet-3",
+        "pid": "N3",
+        "previous_state": null,
+        "scenario_id": "overload",
+        "timestamp": 0.75
+      },
+      {
+        "action": "PACKET_CREATE",
+        "duration": null,
+        "entity_id": "packet-4",
+        "event_type": "PACKET_CREATE",
+        "link_id": null,
+        "manager": "network",
+        "message": "",
+        "new_state": "AT_NODE",
+        "node_id": null,
+        "outcome": null,
+        "packet_id": "packet-4",
+        "pid": "N4",
+        "previous_state": null,
+        "scenario_id": "overload",
+        "timestamp": 1
+      },
+      {
+        "action": "PACKET_DROPPED",
+        "duration": null,
+        "entity_id": "packet-4",
+        "event_type": "PACKET_DROPPED",
+        "link_id": null,
+        "manager": "network",
+        "message": "",
+        "new_state": "DROPPED",
+        "node_id": null,
+        "outcome": "QUEUE_FULL",
+        "packet_id": "packet-4",
+        "pid": "N4",
+        "previous_state": "AT_NODE",
+        "scenario_id": "overload",
+        "timestamp": 1
+      },
+      {
+        "action": "PACKET_CREATE",
+        "duration": null,
+        "entity_id": "packet-5",
+        "event_type": "PACKET_CREATE",
+        "link_id": null,
+        "manager": "network",
+        "message": "",
+        "new_state": "AT_NODE",
+        "node_id": null,
+        "outcome": null,
+        "packet_id": "packet-5",
+        "pid": "N5",
+        "previous_state": null,
+        "scenario_id": "overload",
+        "timestamp": 1.25
+      },
+      {
+        "action": "PACKET_DROPPED",
+        "duration": null,
+        "entity_id": "packet-5",
+        "event_type": "PACKET_DROPPED",
+        "link_id": null,
+        "manager": "network",
+        "message": "",
+        "new_state": "DROPPED",
+        "node_id": null,
+        "outcome": "QUEUE_FULL",
+        "packet_id": "packet-5",
+        "pid": "N5",
+        "previous_state": "AT_NODE",
+        "scenario_id": "overload",
+        "timestamp": 1.25
+      },
+      {
+        "action": "PACKET_PROPAGATE",
+        "duration": null,
+        "entity_id": "packet-0",
+        "event_type": "PACKET_PROPAGATE",
+        "link_id": "ab",
+        "manager": "network",
+        "message": "",
+        "new_state": "PROPAGATING",
+        "node_id": null,
+        "outcome": null,
+        "packet_id": "packet-0",
+        "pid": "N0",
+        "previous_state": null,
+        "scenario_id": "overload",
+        "timestamp": 2.0
+      },
+      {
+        "action": "PACKET_SEND",
+        "duration": null,
+        "entity_id": "packet-2",
+        "event_type": "PACKET_SEND",
+        "link_id": "ab",
+        "manager": "network",
+        "message": "",
+        "new_state": "TRANSMITTING",
+        "node_id": null,
+        "outcome": null,
+        "packet_id": "packet-2",
+        "pid": "N2",
+        "previous_state": null,
+        "scenario_id": "overload",
+        "timestamp": 2.0
+      },
+      {
+        "action": "PACKET_RECEIVE",
+        "duration": null,
+        "entity_id": "packet-0",
+        "event_type": "PACKET_RECEIVE",
+        "link_id": "ab",
+        "manager": "network",
+        "message": "",
+        "new_state": "AT_NODE",
+        "node_id": null,
+        "outcome": null,
+        "packet_id": "packet-0",
+        "pid": "N0",
+        "previous_state": null,
+        "scenario_id": "overload",
+        "timestamp": 2.5
+      },
+      {
+        "action": "PACKET_DELIVERED",
+        "duration": null,
+        "entity_id": "packet-0",
+        "event_type": "PACKET_DELIVERED",
+        "link_id": null,
+        "manager": "network",
+        "message": "",
+        "new_state": "DELIVERED",
+        "node_id": null,
+        "outcome": "DELIVERED",
+        "packet_id": "packet-0",
+        "pid": "N0",
+        "previous_state": "AT_NODE",
+        "scenario_id": "overload",
+        "timestamp": 2.5
+      },
+      {
+        "action": "PACKET_PROPAGATE",
+        "duration": null,
+        "entity_id": "packet-2",
+        "event_type": "PACKET_PROPAGATE",
+        "link_id": "ab",
+        "manager": "network",
+        "message": "",
+        "new_state": "PROPAGATING",
+        "node_id": null,
+        "outcome": null,
+        "packet_id": "packet-2",
+        "pid": "N2",
+        "previous_state": null,
+        "scenario_id": "overload",
+        "timestamp": 4.0
+      },
+      {
+        "action": "PACKET_SEND",
+        "duration": null,
+        "entity_id": "packet-1",
+        "event_type": "PACKET_SEND",
+        "link_id": "ab",
+        "manager": "network",
+        "message": "",
+        "new_state": "TRANSMITTING",
+        "node_id": null,
+        "outcome": null,
+        "packet_id": "packet-1",
+        "pid": "N1",
+        "previous_state": null,
+        "scenario_id": "overload",
+        "timestamp": 4.0
+      },
+      {
+        "action": "PACKET_RECEIVE",
+        "duration": null,
+        "entity_id": "packet-2",
+        "event_type": "PACKET_RECEIVE",
+        "link_id": "ab",
+        "manager": "network",
+        "message": "",
+        "new_state": "AT_NODE",
+        "node_id": null,
+        "outcome": null,
+        "packet_id": "packet-2",
+        "pid": "N2",
+        "previous_state": null,
+        "scenario_id": "overload",
+        "timestamp": 4.5
+      },
+      {
+        "action": "PACKET_DELIVERED",
+        "duration": null,
+        "entity_id": "packet-2",
+        "event_type": "PACKET_DELIVERED",
+        "link_id": null,
+        "manager": "network",
+        "message": "",
+        "new_state": "DELIVERED",
+        "node_id": null,
+        "outcome": "DELIVERED",
+        "packet_id": "packet-2",
+        "pid": "N2",
+        "previous_state": "AT_NODE",
+        "scenario_id": "overload",
+        "timestamp": 4.5
+      },
+      {
+        "action": "PACKET_PROPAGATE",
+        "duration": null,
+        "entity_id": "packet-1",
+        "event_type": "PACKET_PROPAGATE",
+        "link_id": "ab",
+        "manager": "network",
+        "message": "",
+        "new_state": "PROPAGATING",
+        "node_id": null,
+        "outcome": null,
+        "packet_id": "packet-1",
+        "pid": "N1",
+        "previous_state": null,
+        "scenario_id": "overload",
+        "timestamp": 6.0
+      },
+      {
+        "action": "PACKET_SEND",
+        "duration": null,
+        "entity_id": "packet-3",
+        "event_type": "PACKET_SEND",
+        "link_id": "ab",
+        "manager": "network",
+        "message": "",
+        "new_state": "TRANSMITTING",
+        "node_id": null,
+        "outcome": null,
+        "packet_id": "packet-3",
+        "pid": "N3",
+        "previous_state": null,
+        "scenario_id": "overload",
+        "timestamp": 6.0
+      },
+      {
+        "action": "PACKET_RECEIVE",
+        "duration": null,
+        "entity_id": "packet-1",
+        "event_type": "PACKET_RECEIVE",
+        "link_id": "ab",
+        "manager": "network",
+        "message": "",
+        "new_state": "AT_NODE",
+        "node_id": null,
+        "outcome": null,
+        "packet_id": "packet-1",
+        "pid": "N1",
+        "previous_state": null,
+        "scenario_id": "overload",
+        "timestamp": 6.5
+      },
+      {
+        "action": "PACKET_DELIVERED",
+        "duration": null,
+        "entity_id": "packet-1",
+        "event_type": "PACKET_DELIVERED",
+        "link_id": null,
+        "manager": "network",
+        "message": "",
+        "new_state": "DELIVERED",
+        "node_id": null,
+        "outcome": "DELIVERED",
+        "packet_id": "packet-1",
+        "pid": "N1",
+        "previous_state": "AT_NODE",
+        "scenario_id": "overload",
+        "timestamp": 6.5
+      },
+      {
+        "action": "PACKET_PROPAGATE",
+        "duration": null,
+        "entity_id": "packet-3",
+        "event_type": "PACKET_PROPAGATE",
+        "link_id": "ab",
+        "manager": "network",
+        "message": "",
+        "new_state": "PROPAGATING",
+        "node_id": null,
+        "outcome": null,
+        "packet_id": "packet-3",
+        "pid": "N3",
+        "previous_state": null,
+        "scenario_id": "overload",
+        "timestamp": 8.0
+      },
+      {
+        "action": "PACKET_RECEIVE",
+        "duration": null,
+        "entity_id": "packet-3",
+        "event_type": "PACKET_RECEIVE",
+        "link_id": "ab",
+        "manager": "network",
+        "message": "",
+        "new_state": "AT_NODE",
+        "node_id": null,
+        "outcome": null,
+        "packet_id": "packet-3",
+        "pid": "N3",
+        "previous_state": null,
+        "scenario_id": "overload",
+        "timestamp": 8.5
+      },
+      {
+        "action": "PACKET_DELIVERED",
+        "duration": null,
+        "entity_id": "packet-3",
+        "event_type": "PACKET_DELIVERED",
+        "link_id": null,
+        "manager": "network",
+        "message": "",
+        "new_state": "DELIVERED",
+        "node_id": null,
+        "outcome": "DELIVERED",
+        "packet_id": "packet-3",
+        "pid": "N3",
+        "previous_state": "AT_NODE",
+        "scenario_id": "overload",
+        "timestamp": 8.5
+      }
+    ],
+    "hop_history": {
+      "packet-0": [
+        {
+          "destination": "b",
+          "link_id": "ab",
+          "outcome": "FORWARDED",
+          "propagation_end": 2.5,
+          "propagation_start": 2.0,
+          "source": "a",
+          "transmission_end": 2.0,
+          "transmission_start": 0
+        }
+      ],
+      "packet-1": [
+        {
+          "destination": "b",
+          "link_id": "ab",
+          "outcome": "FORWARDED",
+          "propagation_end": 6.5,
+          "propagation_start": 6.0,
+          "source": "a",
+          "transmission_end": 6.0,
+          "transmission_start": 4.0
+        }
+      ],
+      "packet-2": [
+        {
+          "destination": "b",
+          "link_id": "ab",
+          "outcome": "FORWARDED",
+          "propagation_end": 4.5,
+          "propagation_start": 4.0,
+          "source": "a",
+          "transmission_end": 4.0,
+          "transmission_start": 2.0
+        }
+      ],
+      "packet-3": [
+        {
+          "destination": "b",
+          "link_id": "ab",
+          "outcome": "FORWARDED",
+          "propagation_end": 8.5,
+          "propagation_start": 8.0,
+          "source": "a",
+          "transmission_end": 8.0,
+          "transmission_start": 6.0
+        }
+      ],
+      "packet-4": [],
+      "packet-5": []
+    },
+    "links": {
+      "ab": {
+        "config": {
+          "bandwidth_bytes_per_time_unit": 100,
+          "destination": "b",
+          "link_id": "ab",
+          "propagation_delay": 0.5,
+          "queue_capacity_packets": 3,
+          "queue_policy": "PRIORITY",
+          "routing_cost": 1,
+          "source": "a"
+        },
+        "propagating_packet_ids": [],
+        "queue": [],
+        "state": "UP",
+        "transmitting_packet_id": null
+      }
+    },
+    "metrics": {
+      "average_delivery_latency": 5.125,
+      "average_queue_wait": 1.75,
+      "cancelled": 0,
+      "delivered": 4,
+      "delivered_payload_bytes": 800,
+      "delivery_rate_percent": 66.66666666666667,
+      "drop_rate_percent": 33.333333333333336,
+      "dropped": 2,
+      "elapsed_time": 8.5,
+      "failed": 0,
+      "goodput": 94.11764705882354,
+      "in_flight": 0,
+      "jitter": 3.25,
+      "links": {
+        "ab": {
+          "average_queue_length": 1.2352941176470589,
+          "busy_time": 8.0,
+          "current_queue_length": 0,
+          "idle_time": 0.5,
+          "maximum_queue_length": 3,
+          "queue_length_integral": 10.5,
+          "serialized_bytes": 800,
+          "unavailable_time": 0.0,
+          "utilization": 0.9411764705882353,
+          "wire_bytes": 800.0
+        }
+      },
+      "nodes": {
+        "a": {
+          "bytes_received": 0.0,
+          "bytes_transmitted": 800.0
+        },
+        "b": {
+          "bytes_received": 800.0,
+          "bytes_transmitted": 0.0
+        }
+      },
+      "packets": {
+        "packet-0": {
+          "delivery_latency": 2.5,
+          "elapsed_time": 2.5,
+          "finished_at": 2.5,
+          "outcome": "DELIVERED",
+          "propagation_time": 0.5,
+          "queue_wait_time": 0.0,
+          "reason": "DELIVERED",
+          "submitted_at": 0,
+          "transmission_time": 2.0
+        },
+        "packet-1": {
+          "delivery_latency": 6.25,
+          "elapsed_time": 6.25,
+          "finished_at": 6.5,
+          "outcome": "DELIVERED",
+          "propagation_time": 0.5,
+          "queue_wait_time": 3.75,
+          "reason": "DELIVERED",
+          "submitted_at": 0.25,
+          "transmission_time": 2.0
+        },
+        "packet-2": {
+          "delivery_latency": 4.0,
+          "elapsed_time": 4.0,
+          "finished_at": 4.5,
+          "outcome": "DELIVERED",
+          "propagation_time": 0.5,
+          "queue_wait_time": 1.5,
+          "reason": "DELIVERED",
+          "submitted_at": 0.5,
+          "transmission_time": 2.0
+        },
+        "packet-3": {
+          "delivery_latency": 7.75,
+          "elapsed_time": 7.75,
+          "finished_at": 8.5,
+          "outcome": "DELIVERED",
+          "propagation_time": 0.5,
+          "queue_wait_time": 5.25,
+          "reason": "DELIVERED",
+          "submitted_at": 0.75,
+          "transmission_time": 2.0
+        },
+        "packet-4": {
+          "delivery_latency": null,
+          "elapsed_time": 0.0,
+          "finished_at": 1,
+          "outcome": "DROPPED",
+          "propagation_time": 0.0,
+          "queue_wait_time": 0.0,
+          "reason": "QUEUE_FULL",
+          "submitted_at": 1,
+          "transmission_time": 0.0
+        },
+        "packet-5": {
+          "delivery_latency": null,
+          "elapsed_time": 0.0,
+          "finished_at": 1.25,
+          "outcome": "DROPPED",
+          "propagation_time": 0.0,
+          "queue_wait_time": 0.0,
+          "reason": "QUEUE_FULL",
+          "submitted_at": 1.25,
+          "transmission_time": 0.0
+        }
+      },
+      "queued": 0,
+      "reason_counts": {
+        "DELIVERED": 4,
+        "QUEUE_FULL": 2
+      },
+      "submitted": 6,
+      "terminal_notifications": 6,
+      "throughput": 0.47058823529411764
+    },
+    "nodes": {
+      "a": {
+        "config": {
+          "address": null,
+          "node_id": "a"
+        },
+        "state": "UP"
+      },
+      "b": {
+        "config": {
+          "address": null,
+          "node_id": "b"
+        },
+        "state": "UP"
+      }
+    },
+    "notifications": {
+      "packet-0": {
+        "destination": "b",
+        "generation": 0,
+        "message": null,
+        "outcome": "DELIVERED",
+        "packet_id": "packet-0",
+        "pid": "N0",
+        "reason": "DELIVERED",
+        "source": "a",
+        "timestamp": 2.5
+      },
+      "packet-1": {
+        "destination": "b",
+        "generation": 0,
+        "message": null,
+        "outcome": "DELIVERED",
+        "packet_id": "packet-1",
+        "pid": "N1",
+        "reason": "DELIVERED",
+        "source": "a",
+        "timestamp": 6.5
+      },
+      "packet-2": {
+        "destination": "b",
+        "generation": 0,
+        "message": null,
+        "outcome": "DELIVERED",
+        "packet_id": "packet-2",
+        "pid": "N2",
+        "reason": "DELIVERED",
+        "source": "a",
+        "timestamp": 4.5
+      },
+      "packet-3": {
+        "destination": "b",
+        "generation": 0,
+        "message": null,
+        "outcome": "DELIVERED",
+        "packet_id": "packet-3",
+        "pid": "N3",
+        "reason": "DELIVERED",
+        "source": "a",
+        "timestamp": 8.5
+      },
+      "packet-4": {
+        "destination": "b",
+        "generation": 0,
+        "message": null,
+        "outcome": "DROPPED",
+        "packet_id": "packet-4",
+        "pid": "N4",
+        "reason": "QUEUE_FULL",
+        "source": "a",
+        "timestamp": 1
+      },
+      "packet-5": {
+        "destination": "b",
+        "generation": 0,
+        "message": null,
+        "outcome": "DROPPED",
+        "packet_id": "packet-5",
+        "pid": "N5",
+        "reason": "QUEUE_FULL",
+        "source": "a",
+        "timestamp": 1.25
+      }
+    },
+    "operation_timeline": [
+      {
+        "end": 2.0,
+        "kind": "TRANSMISSION",
+        "link_id": "ab",
+        "packet_id": "packet-0",
+        "sequence": 0,
+        "start": 0
+      },
+      {
+        "end": 2.5,
+        "kind": "PROPAGATION",
+        "link_id": "ab",
+        "packet_id": "packet-0",
+        "sequence": 1,
+        "start": 2.0
+      },
+      {
+        "end": 4.0,
+        "kind": "TRANSMISSION",
+        "link_id": "ab",
+        "packet_id": "packet-2",
+        "sequence": 2,
+        "start": 2.0
+      },
+      {
+        "end": 4.5,
+        "kind": "PROPAGATION",
+        "link_id": "ab",
+        "packet_id": "packet-2",
+        "sequence": 3,
+        "start": 4.0
+      },
+      {
+        "end": 6.0,
+        "kind": "TRANSMISSION",
+        "link_id": "ab",
+        "packet_id": "packet-1",
+        "sequence": 4,
+        "start": 4.0
+      },
+      {
+        "end": 6.5,
+        "kind": "PROPAGATION",
+        "link_id": "ab",
+        "packet_id": "packet-1",
+        "sequence": 5,
+        "start": 6.0
+      },
+      {
+        "end": 8.0,
+        "kind": "TRANSMISSION",
+        "link_id": "ab",
+        "packet_id": "packet-3",
+        "sequence": 6,
+        "start": 6.0
+      },
+      {
+        "end": 8.5,
+        "kind": "PROPAGATION",
+        "link_id": "ab",
+        "packet_id": "packet-3",
+        "sequence": 7,
+        "start": 8.0
+      }
+    ],
+    "operations": [],
+    "packet_paths": {
+      "packet-0": [
+        "ab"
+      ],
+      "packet-1": [
+        "ab"
+      ],
+      "packet-2": [
+        "ab"
+      ],
+      "packet-3": [
+        "ab"
+      ],
+      "packet-4": [],
+      "packet-5": []
+    },
+    "packets": {
+      "packet-0": {
+        "completed_hops": 1,
+        "current_node": "b",
+        "enqueue_sequence": null,
+        "finished_at": 2.5,
+        "generation": 0,
+        "link_id": null,
+        "operation_generation": 1,
+        "packet_id": "packet-0",
+        "pid": "N0",
+        "propagation_time": 0.5,
+        "queue_wait_time": 0,
+        "queued_at": null,
+        "reason": "DELIVERED",
+        "sequence": 0,
+        "spec": {
+          "destination": "b",
+          "priority": 1,
+          "size_bytes": 200,
+          "source": "a"
+        },
+        "state": "DELIVERED",
+        "submitted_at": 0,
+        "transmission_time": 2.0
+      },
+      "packet-1": {
+        "completed_hops": 1,
+        "current_node": "b",
+        "enqueue_sequence": null,
+        "finished_at": 6.5,
+        "generation": 0,
+        "link_id": null,
+        "operation_generation": 1,
+        "packet_id": "packet-1",
+        "pid": "N1",
+        "propagation_time": 0.5,
+        "queue_wait_time": 3.75,
+        "queued_at": null,
+        "reason": "DELIVERED",
+        "sequence": 1,
+        "spec": {
+          "destination": "b",
+          "priority": 2,
+          "size_bytes": 200,
+          "source": "a"
+        },
+        "state": "DELIVERED",
+        "submitted_at": 0.25,
+        "transmission_time": 2.0
+      },
+      "packet-2": {
+        "completed_hops": 1,
+        "current_node": "b",
+        "enqueue_sequence": null,
+        "finished_at": 4.5,
+        "generation": 0,
+        "link_id": null,
+        "operation_generation": 1,
+        "packet_id": "packet-2",
+        "pid": "N2",
+        "propagation_time": 0.5,
+        "queue_wait_time": 1.5,
+        "queued_at": null,
+        "reason": "DELIVERED",
+        "sequence": 2,
+        "spec": {
+          "destination": "b",
+          "priority": 0,
+          "size_bytes": 200,
+          "source": "a"
+        },
+        "state": "DELIVERED",
+        "submitted_at": 0.5,
+        "transmission_time": 2.0
+      },
+      "packet-3": {
+        "completed_hops": 1,
+        "current_node": "b",
+        "enqueue_sequence": null,
+        "finished_at": 8.5,
+        "generation": 0,
+        "link_id": null,
+        "operation_generation": 1,
+        "packet_id": "packet-3",
+        "pid": "N3",
+        "propagation_time": 0.5,
+        "queue_wait_time": 5.25,
+        "queued_at": null,
+        "reason": "DELIVERED",
+        "sequence": 3,
+        "spec": {
+          "destination": "b",
+          "priority": 2,
+          "size_bytes": 200,
+          "source": "a"
+        },
+        "state": "DELIVERED",
+        "submitted_at": 0.75,
+        "transmission_time": 2.0
+      },
+      "packet-4": {
+        "completed_hops": 0,
+        "current_node": "a",
+        "enqueue_sequence": null,
+        "finished_at": 1,
+        "generation": 0,
+        "link_id": null,
+        "operation_generation": 1,
+        "packet_id": "packet-4",
+        "pid": "N4",
+        "propagation_time": 0,
+        "queue_wait_time": 0,
+        "queued_at": null,
+        "reason": "QUEUE_FULL",
+        "sequence": 4,
+        "spec": {
+          "destination": "b",
+          "priority": 0,
+          "size_bytes": 200,
+          "source": "a"
+        },
+        "state": "DROPPED",
+        "submitted_at": 1,
+        "transmission_time": 0
+      },
+      "packet-5": {
+        "completed_hops": 0,
+        "current_node": "a",
+        "enqueue_sequence": null,
+        "finished_at": 1.25,
+        "generation": 0,
+        "link_id": null,
+        "operation_generation": 1,
+        "packet_id": "packet-5",
+        "pid": "N5",
+        "propagation_time": 0,
+        "queue_wait_time": 0,
+        "queued_at": null,
+        "reason": "QUEUE_FULL",
+        "sequence": 5,
+        "spec": {
+          "destination": "b",
+          "priority": 2,
+          "size_bytes": 200,
+          "source": "a"
+        },
+        "state": "DROPPED",
+        "submitted_at": 1.25,
+        "transmission_time": 0
+      }
+    },
+    "submission_records": [
+      {
+        "packet_id": "packet-0",
+        "pid": "N0",
+        "timestamp": 0
+      },
+      {
+        "packet_id": "packet-1",
+        "pid": "N1",
+        "timestamp": 0.25
+      },
+      {
+        "packet_id": "packet-2",
+        "pid": "N2",
+        "timestamp": 0.5
+      },
+      {
+        "packet_id": "packet-3",
+        "pid": "N3",
+        "timestamp": 0.75
+      },
+      {
+        "packet_id": "packet-4",
+        "pid": "N4",
+        "timestamp": 1
+      },
+      {
+        "packet_id": "packet-5",
+        "pid": "N5",
+        "timestamp": 1.25
+      }
+    ],
+    "timestamp": 8.5
+  },
+  "run_index": 0,
+  "simulator_commit": "1435cb4ad5bc430a72119979c9ee9389e842f8b8",
+  "workload": "overload"
+}

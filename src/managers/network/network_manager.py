@@ -612,7 +612,7 @@ class NetworkManager:
         return self._run(now, recover)
 
     def metrics(self, now: float) -> dict[str, Any]:
-        """Project detached packet/link metrics without advancing or delivering.
+        """Project detached packet/link/node metrics without advancing or delivering.
 
         Rates use elapsed time since reset, including unavailable intervals.
         Zero-denominator rates are null. Busy means serialization, not propagation.
@@ -621,6 +621,10 @@ class NetworkManager:
         each operation's byte fraction so completion counts exactly its payload.
         Averages of latency include delivered packets only; queue wait averages
         include all accepted packets, including live/dropped/cancelled packets.
+        Jitter averages adjacent delivered-delay differences within each flow,
+        ordered by submission sequence and weighted by valid pair count. Delivery
+        and drop percentages use all submitted packets. Node TX aggregates exact
+        projected wire bytes; RX counts only successfully committed path hops.
         """
         self._check_time(now)
         elapsed = Fraction(now) - Fraction(self._epoch)
@@ -631,6 +635,12 @@ class NetworkManager:
         reasons: dict[str, int] = {}
         delivered_bytes = 0
         latencies = []
+        flows: dict[tuple[str, str], list[tuple[int, Fraction]]] = {}
+        nodes = {key: {"bytes_transmitted": Fraction(0), "bytes_received": 0}
+                 for key in sorted(self._runtime.nodes)}
+        for link_id, item in stats.items():
+            source = self._runtime.links[link_id].config.source
+            nodes[source]["bytes_transmitted"] += item["wire_bytes"]
         waits = []
         for key, packet in self._runtime.packets.items():
             costs = self._costs[key].copy()
@@ -651,6 +661,13 @@ class NetworkManager:
             if packet.state == PacketState.DELIVERED:
                 delivered_bytes += packet.spec.size_bytes
                 latencies.append(latency)
+                flow = (packet.spec.source, packet.spec.destination)
+                flows.setdefault(flow, []).append((packet.sequence, latency))
+            # _paths is appended only when propagation successfully commits.
+            # Aborted propagation can have an end time, but never adds a path hop.
+            for link_id in self._paths[key]:
+                destination = self._runtime.links[link_id].config.destination
+                nodes[destination]["bytes_received"] += packet.spec.size_bytes
             packets[key] = {
                 **{name: _finite(value) for name, value in costs.items()},
                 "submitted_at": packet.submitted_at, "finished_at": packet.finished_at,
@@ -677,9 +694,24 @@ class NetworkManager:
                 "serialized_bytes": item["serialized_bytes"],
                 "wire_bytes": _finite(item["wire_bytes"]),
             }
+        variation, pairs = Fraction(0), 0
+        for deliveries in flows.values():
+            delays = [delay for _, delay in sorted(deliveries)]
+            variation += sum(abs(second - first)
+                             for first, second in zip(delays, delays[1:]))
+            pairs += max(0, len(delays) - 1)
         total = len(self._runtime.packets)
         return {
             "submitted": total, **counts, "elapsed_time": _finite(elapsed),
+            "jitter": _finite(variation / pairs) if pairs else None,
+            "delivery_rate_percent": (
+                _finite(Fraction(100 * counts["delivered"], total)) if total else None
+            ),
+            "drop_rate_percent": (
+                _finite(Fraction(100 * counts["dropped"], total)) if total else None
+            ),
+            "nodes": {key: {name: _finite(value) for name, value in item.items()}
+                      for key, item in nodes.items()},
             "in_flight": len(self._runtime.operations),
             "queued": sum(len(link.queue) for link in self._runtime.links.values()),
             "terminal_notifications": len(self._runtime.notifications),

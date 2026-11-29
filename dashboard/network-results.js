@@ -7,6 +7,7 @@ const networkFormat = value => {
 };
 const networkPercent = value => Number.isFinite(value) && Number.isFinite(value * 100)
     ? networkFormat(value * 100) + "%" : "—";
+const networkRatePercent = value => Number.isFinite(value) ? networkFormat(value) + "%" : "—";
 const netElement = id => document.getElementById(id);
 
 function networkPendingWork(result) {
@@ -116,17 +117,22 @@ function renderNetworkResults(result) {
         ["Mean packet queue wait (units)", metrics?.average_queue_wait],
         ["Throughput (delivered packets / elapsed unit)", metrics?.throughput],
         ["Goodput (payload bytes / elapsed unit)", metrics?.goodput],
-        ["Delivered payload (bytes)", metrics?.delivered_payload_bytes]
+        ["Delivered payload (bytes)", metrics?.delivered_payload_bytes],
+        ["Delivery-delay jitter (simulation units)", metrics?.jitter],
+        ["Delivery rate (% submitted)", metrics?.delivery_rate_percent, "percent"],
+        ["Drop rate (% submitted)", metrics?.drop_rate_percent, "percent"]
     ];
-    for (const [label, value] of entries) {
+    for (const [label, value, format] of entries) {
         const card = document.createElement("div"); card.className = "metric";
         const heading = document.createElement("h3"), text = document.createElement("p");
-        heading.textContent = label; text.textContent = networkFormat(value);
+        heading.textContent = label; text.textContent = format === "percent" ? networkRatePercent(value) : networkFormat(value);
         card.append(heading, text); summary.append(card);
     }
     renderNetworkGraph(nodes, links);
     networkTable("network-node-status-body", Object.entries(nodes).map(([id, node]) =>
-        [id, node.config.address, node.state]), 3, "No registered nodes.");
+        [id, node.config.address, node.state,
+            networkFormat(metrics?.nodes?.[id]?.bytes_transmitted),
+            networkFormat(metrics?.nodes?.[id]?.bytes_received)]), 5, "No registered nodes.");
     networkTable("network-link-status-body", Object.entries(links).map(([id, link]) => {
         const available = link.state === "UP" && nodes[link.config.source]?.state === "UP" && nodes[link.config.destination]?.state === "UP";
         return [id, `${link.config.source} → ${link.config.destination}`,

@@ -652,3 +652,9 @@ input[aria-invalid="true"] {
     #network-graph .network-svg-label { font-size: 18px; }
     .network-graph-scroll:has(#network-graph:not([hidden])) + .network-graph-scroll-hint { display: block; }
 }
+
+.device-recovery { background: #16803c; min-width: 3px; }
+
+.device-head-plot { width: 100%; overflow-x: auto; }
+.device-head-plot svg { display: block; width: 100%; min-width: 320px; height: auto; }
+.device-head-plot text { font-size: 14px; fill: #1f2937; }

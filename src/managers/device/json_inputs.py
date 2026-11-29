@@ -8,6 +8,7 @@ bounds/head are required. Unknown keys are rejected to prevent silent input loss
 import re
 from typing import Any
 
+from .events import DeviceEventAction, DeviceLifecycleEvent, validate_device_events
 from .models import (
     DeviceConfig, DeviceRequestSpec, DeviceType, DiskGeometry, ScanDirection,
     SchedulingPolicy,
@@ -107,3 +108,23 @@ def parse_device_requests(
         )
     validate_request_offsets(requests, burst_time, configs)
     return requests
+
+
+def parse_device_events(
+    value: Any, configs: dict[str, DeviceConfig],
+) -> tuple[DeviceLifecycleEvent, ...]:
+    """Convert strict JSON lifecycle controls without applying transitions."""
+    if not isinstance(value, list):
+        raise ValueError("device_events must be an array")
+    events = []
+    for index, item in enumerate(value):
+        name = f"device_events[{index}]"
+        item = _object(item, {"timestamp", "action", "device_id", "reason"}, name)
+        action = _enum(DeviceEventAction, item.get("action"), name + ".action")
+        if action == DeviceEventAction.DEVICE_RECOVER and "reason" in item:
+            raise ValueError("DEVICE_RECOVER prohibits a reason")
+        events.append(DeviceLifecycleEvent(
+            timestamp=item.get("timestamp"), action=action,
+            device_id=item.get("device_id"), reason=item.get("reason"),
+        ))
+    return validate_device_events(events, configs)

@@ -224,10 +224,10 @@ def test_demo_expected_values_and_independent_interval_audit(
     result = client.post("/api/run").get_json()
     assert result["current_time"] == 319
     assert [(p["completion_time"], p["blocked_time"]) for p in result["processes"]] == [
-        (319, 315), (47, 43), (12, 8),
+        (319, 315), (47, 43), (10, 6),
     ]
     assert len(result["device_requests"]) == 12
-    expected = {"disk0": (5, 316, 306, 101), "printer0": (4, 12, 0, 0),
+    expected = {"disk0": (5, 316, 306, 101), "printer0": (3, 10, 0, 0),
                 "keyboard0": (3, 3, 0, 0)}
     for device, (completed, busy, movement, area) in expected.items():
         metric = result["device_metrics"]["devices"][device]
@@ -246,6 +246,28 @@ def test_demo_expected_values_and_independent_interval_audit(
             r["start_time"] - r["submitted_at"] for r in requests
         )
         assert metric["utilization"] == pytest.approx(busy / 319 * 100)
+    assert sum(m["failed"] for m in result["device_metrics"]["devices"].values()) == 1
+    assert result["device_metrics"]["devices"]["printer0"]["unavailable_time"] == 1
+    assert len(result["device_outcomes"]) == 12
+    history = result["device_head_history"]["disk0"]
+    assert set(result["device_head_history"]) == {"disk0"}
+    assert [(p["timestamp"], p["cylinder"]) for p in history] == [
+        (0, 50), (10, 60), (34, 82), (53, 99), (132, 20),
+        (155, 0), (225, 70), (257, 99), (316, 40)]
+    assert [p["movement"] for p in history[1:]] == [10, 22, 17, 79, 20, 70, 29, 59]
+    assert sum(p["movement"] for p in history) == 306
+    assert [(p["timestamp"], p["cylinder"]) for p in history
+            if p["event"] == "SCAN_ENDPOINT_COMPLETED"] == [(53, 99), (155, 0), (257, 99)]
+    assert result["device_scheduled_events"] == demo()["device_events"]
+    assert result["device_controls_pending"] == 0
+    printer = [r for r in result["device_requests"].values()
+               if r["pid"] == "P3" and r["spec"]["device_id"] == "printer0"]
+    assert [(r["start_time"], r["finish_time"], r["state"]) for r in printer] == [
+        (0, 1, "FAILED"), (6, 9, "COMPLETED")]
+    assert [(e["timestamp"], e["event_type"]) for e in result["device_events"]
+            if e["event_type"] in ("device_failure", "device_idle")] == [
+                (1, "device_failure"), (2, "device_idle")]
+    json.dumps(result, allow_nan=False)
     first = result["device_metrics"]["requests"]["request-0"]
     assert (first["service_start_time"], first["finish_time"]) == (10, 12)
     second = result["device_metrics"]["requests"]["request-6"]
@@ -333,3 +355,114 @@ def test_nonstring_enums_preserve_accepted_simulation(
     assert response.get_json()["error"]
     assert simulator_api.engine is engine
     assert client.post("/api/run").get_json() == before
+
+
+@pytest.mark.parametrize("events", [
+    None, {}, "DEVICE_FAIL", [None], [{}],
+    [{"timestamp": True, "action": "DEVICE_FAIL", "device_id": "disk0", "reason": "x"}],
+    [{"timestamp": -1, "action": "DEVICE_FAIL", "device_id": "disk0", "reason": "x"}],
+    [{"timestamp": float("nan"), "action": "DEVICE_FAIL", "device_id": "disk0", "reason": "x"}],
+    [{"timestamp": float("inf"), "action": "DEVICE_FAIL", "device_id": "disk0", "reason": "x"}],
+    [{"timestamp": 1, "action": "FAIL", "device_id": "disk0", "reason": "x"}],
+    [{"timestamp": 1, "action": "DEVICE_FAIL", "device_id": "unknown", "reason": "x"}],
+    [{"timestamp": 1, "action": "DEVICE_FAIL", "device_id": "disk0"}],
+    [{"timestamp": 1, "action": "DEVICE_FAIL", "device_id": "disk0", "reason": " x "}],
+    [{"timestamp": 1, "action": "DEVICE_RECOVER", "device_id": "disk0", "reason": None}],
+    [{"timestamp": 1, "action": "DEVICE_FAIL", "device_id": "disk0", "reason": "x", "extra": 1}],
+])
+def test_invalid_scheduled_controls_reject_atomically(
+    client: FlaskClient, events: object,
+) -> None:
+    """Both candidate endpoints reject invalid controls without replacing a run."""
+    assert client.post("/api/start", json=workload()).status_code == 200
+    assert client.post("/api/step").status_code == 200
+    assert client.post("/api/step").status_code == 200
+    engine = simulator_api.engine
+    from tests.test_device_integration import device_execution_state
+    before = device_execution_state(engine)
+    candidate = workload()
+    candidate["device_events"] = events
+    for endpoint in ("validate", "start"):
+        response = client.post("/api/" + endpoint, json=candidate)
+        assert response.status_code == 400
+        assert response.get_json()["error"]
+        assert simulator_api.engine is engine
+        assert device_execution_state(engine) == before
+
+
+def test_scheduled_controls_validation_is_passive_and_step_replays(client: FlaskClient) -> None:
+    """Configured controls remain distinct from observed history across reset."""
+    assert client.post("/api/validate", json=demo()).status_code == 200
+    assert simulator_api.engine is None
+    initial = client.post("/api/start", json=demo()).get_json()
+    assert initial["device_events"] == []
+    assert initial["device_scheduled_events"] == demo()["device_events"]
+    assert initial["device_controls_pending"] == 2
+    expected = client.post("/api/run").get_json()
+    reset = client.post("/api/reset").get_json()
+    assert reset == initial
+    for _ in range(100):
+        response = client.post("/api/step")
+        assert response.status_code == 200
+        result = response.get_json()
+        if (all(p["state"] == "TERMINATED" for p in result["processes"])
+                and result["device_controls_pending"] == 0):
+            break
+    else:
+        pytest.fail("Stepped demonstration did not finish")
+    assert result == expected
+
+
+def test_invalid_lifecycle_execution_returns_reset_required(client: FlaskClient) -> None:
+    """A structurally valid invalid transition is a controlled execution failure."""
+    data = workload()
+    data["device_events"] = [{"timestamp": 0, "device_id": "disk0",
+                              "action": "DEVICE_RECOVER"}]
+    assert client.post("/api/start", json=data).status_code == 200
+    for endpoint in ("run", "step", "run"):
+        response = client.post("/api/" + endpoint)
+        assert response.status_code == 400
+        assert response.get_json()["code"] == "simulation_failed"
+        assert response.get_json()["reset_required"] is True
+    assert client.post("/api/reset").status_code == 200
+
+
+def test_scheduled_failure_with_security_authorizes_each_submission_once(client: FlaskClient) -> None:
+    """Lifecycle controls neither bypass request RBAC nor add extra decisions."""
+    data = demo()
+    data["security"] = {"enabled": True,
+        "roles": [{"name": "io", "permissions": ["device:read", "device:write", "device:print"]}],
+        "users": [{"username": pid, "roles": ["io"]} for pid in ("P1", "P2", "P3")]}
+    response = client.post("/api/start", json=data)
+    assert response.status_code == 200
+    setup_audit = len(response.get_json()["audit_log"])
+    result = client.post("/api/run").get_json()
+    assert len(result["security_events"]) == 12
+    assert len(result["audit_log"]) == setup_audit + 12
+    assert all(e["outcome"] == "allowed" for e in result["security_events"])
+    assert len(result["device_outcomes"]) == 12
+    assert result["device_metrics"]["devices"]["printer0"]["failed"] == 1
+    assert client.post("/api/reset").status_code == 200
+    replay = client.post("/api/run").get_json()
+    assert len(replay["audit_log"]) == setup_audit + 24
+    for key in ("device_metrics", "device_requests", "device_timeline", "device_outcomes"):
+        assert replay[key] == result[key]
+
+
+def test_disk_head_history_initial_partial_complete_and_reset(client: FlaskClient) -> None:
+    """Every existing execution response exposes detached committed history."""
+    initial = client.post("/api/start", json=workload()).get_json()
+    points = initial["device_head_history"]["disk0"]
+    assert [(p["timestamp"], p["cylinder"]) for p in points] == [(0, 50)]
+    assert client.post("/api/step").status_code == 200
+    partial = client.post("/api/step").get_json()
+    assert partial["current_time"] == 1
+    assert partial["devices"]["disk0"]["active_operation"]["kind"] == "REQUEST_SEEK"
+    assert partial["device_head_history"] == initial["device_head_history"]
+    result = client.post("/api/run").get_json()
+    assert [(p["timestamp"], p["cylinder"]) for p in result["device_head_history"]["disk0"]] == [(0, 50), (11, 60)]
+    result["device_head_history"]["disk0"][1]["cylinder"] = -1
+    assert simulator_api.engine.results()["device_head_history"]["disk0"][-1]["cylinder"] == 60
+    reset = client.post("/api/reset").get_json()
+    assert reset["device_head_history"] == initial["device_head_history"]
+    json.dumps(reset, allow_nan=False)

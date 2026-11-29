@@ -1,0 +1,68 @@
+{
+  "network": {
+    "enabled": true,
+    "hop_limit": 16,
+    "links": [
+      {
+        "bandwidth_bytes_per_time_unit": 100,
+        "destination": "b",
+        "link_id": "ab",
+        "propagation_delay": 0.5,
+        "queue_capacity_packets": 3,
+        "queue_policy": "FIFO",
+        "routing_cost": 1,
+        "source": "a"
+      }
+    ],
+    "nodes": [
+      {
+        "node_id": "a"
+      },
+      {
+        "node_id": "b"
+      }
+    ]
+  },
+  "packet_arrivals": [
+    {
+      "pid": "N0",
+      "request": {
+        "destination": "b",
+        "priority": 1,
+        "size_bytes": 200,
+        "source": "a"
+      },
+      "timestamp": 0
+    },
+    {
+      "pid": "N1",
+      "request": {
+        "destination": "b",
+        "priority": 2,
+        "size_bytes": 200,
+        "source": "a"
+      },
+      "timestamp": 0.25
+    },
+    {
+      "pid": "N2",
+      "request": {
+        "destination": "b",
+        "priority": 0,
+        "size_bytes": 200,
+        "source": "a"
+      },
+      "timestamp": 0.5
+    },
+    {
+      "pid": "N3",
+      "request": {
+        "destination": "b",
+        "priority": 2,
+        "size_bytes": 200,
+        "source": "a"
+      },
+      "timestamp": 0.75
+    }
+  ]
+}

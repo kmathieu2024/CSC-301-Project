@@ -126,6 +126,13 @@ command aliases documented in its status section. See the
 [Milestone 4 defect list](docs/milestone4_defects.md) and
 [final-month experiment plan](docs/milestone4_experiment_plan.md).
 
+Device and Network policy comparisons are available in the
+[experiment results](experiments/RESULTS.md), with exact workloads, raw results,
+reset-replay verification, CSV datasets and report-ready PNG/SVG figures. See
+[reproduction instructions](experiments/README.md). These deterministic
+comparisons do not include teammates' Memory experiments or imply a universally
+best policy.
+
 ## Development Workflow
 1. Create a branch for your assigned task.
 2. Make and test your changes.
@@ -1350,18 +1357,115 @@ Rejected imports preserve accepted inputs, results, and drafts.
 
 Use **Load device demonstration** in Device Manager, or import
 [`test_data/milestone4/devices.json`](test_data/milestone4/devices.json).
-Its three devices and three processes complete 12 requests with final time 319:
+Its three devices and three processes submit 12 requests: 11 complete and one
+intentionally fails. Printer0 fails during active service at 1 and recovers at 2;
+P3 successfully prints again during 6–9. Final time remains 319:
 
 | Device | Completed requests | Busy time | Head movement |
 |---|---:|---:|---:|
 | Disk | 5 | 316 | 306 |
-| Printer | 4 | 12 | 0 |
+| Printer | 3 | 10 | 0 |
 | Keyboard | 3 | 3 | 0 |
 
 See [device expected results](test_data/expected_results/device_expected.md) for
 interval arithmetic, SCAN reversals, queue waits, and process blocking totals.
 Independent queued-cylinder fixtures (0–99, head 50, UP, requests 60/20/70) produce
 movement of 100 for FCFS, 70 for SSTF, and 128 for SCAN.
+
+### Committed disk-head history
+
+Standalone `DeviceManager.head_history(timestamp)` and snapshot `head_history`
+project disk positions from the existing operation timeline. Engine/API responses
+and JSON exports expose the same data as `device_head_history`, keyed by disk ID:
+
+```json
+{"device_head_history": {"disk0": [
+  {"sequence": 0, "timestamp": 0, "cylinder": 50, "event": "INITIAL",
+   "movement": 0, "source_cylinder": null, "target_cylinder": 50,
+   "request_id": null},
+  {"sequence": 1, "timestamp": 10, "cylinder": 60, "event": "SEEK_COMPLETED",
+   "movement": 10, "source_cylinder": 50, "target_cylinder": 60,
+   "request_id": "request-0"}
+]}}
+```
+
+The initial point uses the run/reset epoch. Each completed `REQUEST_SEEK` or
+`SCAN_ENDPOINT` operation adds a point at its actual completion timestamp;
+endpoint points use `SCAN_ENDPOINT_COMPLETED` and have no owning request.
+Per-disk sequence starts at zero and preserves callback order at equal times.
+Times use simulation units; cylinders and movement use cylinder units.
+Printers/keyboards have no entries. Returned lists and records are detached.
+
+This is committed position, not a continuous physical seek trajectory. Active or
+aborted seeks/endpoint travel add no movement point, even if an active snapshot
+has reached the operation's due timestamp. A completed seek remains recorded if
+subsequent service fails or is cancelled. Zero-duration movement commits remain
+visible; a zero-distance request goes straight to service under existing semantics
+and creates no synthetic seek point. The sum of movement equals existing
+`head_movement`, and the last cylinder equals the current committed runtime head.
+Failure/recovery retain that head. Reset discards prior timeline/history and
+restores the initial point. Projection and result polling remain passive.
+
+The Device workspace provides a disk selector, labelled time/cylinder axes, a
+committed-position step plot, current cylinder and total movement, and an accessible
+history table. Circles identify initial/seek positions and diamonds identify SCAN endpoints.
+The plot holds the last committed cylinder through the snapshot time without
+adding a synthetic history record. Same-time points may overlap visually; their
+full sequence is available in the table. The selector and scroll region support
+keyboard access; no chart dependency is required. No-disk workloads show an empty
+state. Partial results, reset responses, and JSON exports use the same history.
+
+The demonstration commits `(time, cylinder)` values
+`(0,50), (10,60), (34,82), (53,99), (132,20), (155,0), (225,70),
+(257,99), (316,40)` and holds cylinder 40 through final time 319. Total movement
+remains 306 cylinders; printer failure/recovery does not alter this disk trajectory.
+
+### Scheduled Device lifecycle controls
+
+Workloads may include an optional top-level `device_events` array alongside
+`devices`. Omitted or empty controls preserve existing workloads:
+
+```json
+"device_events": [
+  {"timestamp": 1, "action": "DEVICE_FAIL", "device_id": "printer0",
+   "reason": "Simulated printer failure"},
+  {"timestamp": 2, "action": "DEVICE_RECOVER", "device_id": "printer0"}
+]
+```
+
+Timestamps are finite nonnegative simulated-time numbers; booleans, unknown
+fields/actions/targets, and malformed collections are rejected atomically by
+`/api/validate` and `/api/start`. Failure requires a nonempty reason without outer
+whitespace. Recovery prohibits a reason. Structural validation does not predict
+future runtime state: failing an already FAILED device or recovering a nonfailed
+device raises an execution error requiring reset, preserving manager contracts.
+
+Controls use the shared event queue's timestamp, target/owner ID, and insertion
+order. There is no failure-before-completion priority. Equal-time controls for one
+device retain configuration order; fail then recover succeeds, whereas recover
+then fail from initial IDLE fails. Callbacks use process PID (device ID for SCAN
+endpoint travel), so equal-time completion/failure outcomes follow those existing
+keys. Arrivals are registered first, then Device controls, then Network controls.
+
+Failure aborts the active operation, fails queued requests, preserves committed
+head/direction, and delivers exactly-once terminal notifications through
+`apply_device_update()`. Aborted seek/endpoint travel charges elapsed busy time
+without committing partial head movement. Recovery restores IDLE and never retries
+terminal requests. Submission while FAILED/OFFLINE is rejected before registration
+or blocking; engine execution then requires reset, with no silent retry or orphan.
+Per-request Security authorization still occurs before submission.
+
+Run processes future configured controls even after CPU completion. Reset restores
+initial devices, invalidates callbacks, and requeues the same controls. Results
+remain passive. `device_scheduled_events` exposes configuration and
+`device_controls_pending` counts pending controls; existing `device_events` remains
+observed history. JSON result exports include these fields.
+
+The Device workspace supports adding, editing, cancelling drafts, and removing
+controls. Invalid edits/imports retain accepted configuration and results; controls
+lock during execution. Device history, failure/recovery timeline markers, outcomes,
+and unavailable-time metrics show actual effects. Recovery is visible as
+`device_idle` with previous state FAILED. Disk-head history follows the committed-position rules described above.
 
 Only one synchronous device request per CPU offset is supported. There is no SSTF
 aging or automatic retry. Positive operation durations must advance their floating
@@ -1370,16 +1474,17 @@ HTTP 400 with `code: "simulation_failed"` and `reset_required: true`; subsequent
 Step/Run calls retain the original error until reset. Reset does not repair invalid
 input, which must be corrected before repeating the run.
 
-Known architectural limitation **DM-A07** remains: healthy-run
-`SimulationEngine.results()` can deliver pending external device notifications,
-wake processes, and schedule work. It is not a side-effect-free inspection method.
-Standalone callers should deliver failure/cancellation at the engine's current
-timestamp and explicitly call `check_arrivals()` before reading results. A future
-explicit notification-delivery boundary needs separate review; it has not been
-refactored here. Network integration uses explicit update delivery and does not
-add a results-driven synchronization path or workaround for DM-A07. Original
-instructor rubric compliance has not been verified against an available
-authoritative handout.
+**DM-A07 is resolved:** `SimulationEngine.results()` is observational. It does
+not deliver Device notifications, wake processes, charge blocked time, or schedule
+operations. After an external failure or cancellation at the engine's current
+timestamp, call `engine.apply_device_update()` to deliver terminal notifications
+and schedule eligible work. No update object is needed because the Device Manager
+retains authoritative notification history. Repeated delivery cannot wake the
+same request twice. Unexpected delivery/scheduling failures require reset.
+Existing `check_arrivals()` and execution boundaries also synchronize Device
+state; result polling alone never does. Recovery preserves existing manager
+semantics and does not retry failed requests. Original instructor rubric compliance
+has not been verified against an available authoritative handout.
 
 
 ## Security Manager
@@ -1456,8 +1561,9 @@ inputs; Run/Step subsequently uses the existing Start workflow to create the run
 Reset retains audit history; replay adds one new decision per protected request.
 For the combined shared-offset File/Memory/Device/Network regression, the three
 allowed decisions occur for File at 0, Device at 2, and Network at 3. Final time
-6 and blocked time 5 are unchanged when `device:read` is granted. DM-A07 remains
-separately deferred.
+6 and blocked time 5 are unchanged when `device:read` is granted. Device result
+polling is passive; external Device actions use the explicit notification-delivery
+boundary described above.
 
 
 ## Network Manager
@@ -1603,7 +1709,8 @@ be registered in order. If callback registration fails, pass only the unregister
 suffix to `abort_operations()` and preserve the registered prefix. Engine callers
 apply external lifecycle updates through `engine.apply_network_update(update)` at
 the engine's current time. Network result reads never deliver notifications.
-The Device-specific DM-A07 limitation described above remains deferred.
+Device callers use `engine.apply_device_update()` as described above; neither
+manager delivers notifications through result inspection.
 
 ### Results, metrics, and dashboard
 
@@ -1630,6 +1737,56 @@ only fully serialized hop payloads. Propagation does not count as link busy time
 Zero-denominator rates and unrepresentable derived metrics are JSON `null`,
 displayed as `—`, without substituting an incorrect zero or emitting Infinity/NaN.
 
+The additive `network_metrics` fields `jitter`, `delivery_rate_percent`,
+`drop_rate_percent`, and `nodes` are available in standalone metrics/snapshots,
+engine/API responses, partial results, reset responses, and full JSON exports:
+
+```json
+{"jitter": null, "delivery_rate_percent": 50, "drop_rate_percent": 0,
+ "nodes": {"a": {"bytes_transmitted": 150, "bytes_received": 0},
+           "b": {"bytes_transmitted": 0, "bytes_received": 100}}}
+```
+
+Jitter measures variation; it does not introduce random delay. For each DELIVERED
+packet, delay = finished_at − submitted_at, including queue wait, serialization,
+and propagation. Group by original `(source, destination)` and sort by stable
+packet submission sequence, not completion order. Within a flow, sum
+`abs(delay[i] - delay[i-1])`. Aggregate jitter is total absolute variation across
+flows divided by the total number of valid adjacent pairs. Singleton flows add
+no pairs; no pairs means JSON null, while equal adjacent delays yield numeric zero.
+Units are simulated time. Failed, dropped, cancelled, and in-flight packets are
+excluded. Priority delivery reordering does not change the submission-order rule.
+Only aggregate jitter is exposed; no optional per-flow interface is added.
+
+Delivery rate is `100 * delivered / submitted`; drop rate is
+`100 * dropped / submitted`. Both are percentages, not fractions, and are null
+when nothing has been submitted. Submitted includes accepted queued/in-flight and
+terminal packets, including immediate drops. Security-denied sends create no
+packet and do not enter the denominator. FAILED and CANCELLED remain distinct
+from DROPPED, so delivery/drop percentages need not sum to 100. Existing
+throughput, goodput, and delivery-latency definitions are unchanged.
+
+`nodes` contains every configured node in sorted ID order. `bytes_transmitted`
+sums outgoing per-link wire bytes before final numeric conversion. It includes
+fractional active serialization, interrupted transmissions, forwarding, and
+traffic whose propagation later fails. `bytes_received` counts one full payload
+per successfully committed hop arrival, including intermediate arrivals followed
+by forwarding, downstream failure, or a queue drop. Aborted propagation end times
+are not evidence of reception; committed packet paths are authoritative. Queued
+packets contribute no TX before serialization. Zero-hop local delivery contributes
+no wire TX/RX, although it still counts as delivered payload and a successful send.
+Parallel/full-duplex links are independent; positive-cost self-links are not used
+for local delivery. Failure/recovery never erase historical traffic; reset does.
+
+Node TX totals agree with aggregate wire traffic within normal float conversion
+precision. RX totals equal successful hop payload arrivals; neither is unique
+end-to-end payload. Exact arithmetic preserves representable aggregate results
+through large or tiny intermediates. Unrepresentable final metrics become JSON
+null, not Infinity or a fabricated zero. Backend results are not display-rounded.
+The dashboard shows jitter in simulation units, rates with `%`, and transmitted
+wire/successfully received bytes in the node table. Unavailable values display
+`—`; genuine zero displays `0` or `0%`. Projections remain detached and passive.
+
 The Network workspace supports topology/request/event editing, a directed graph
 with distinct parallel-link and self-link geometry, status tables, filtered packet
 and hop histories, queue/transport timelines, metrics, and events. Invalid edits
@@ -1645,5 +1802,22 @@ results and arithmetic are in
 With Security disabled or permitting both sends, AB fails at 0.5; the waiting
 packet reroutes through AC/CB and arrives at 2.5. One packet fails, one is delivered,
 and final simulation time is 3.5. AB/AC/CB busy times are 0.5/1/1; total wire traffic
-is 250 bytes while delivered payload is 100 bytes. Reset and replay reproduce the
+is 250 bytes while delivered payload is 100 bytes. Delivery rate is 50%, drop
+rate is 0%, and jitter is null (one delivered packet). Node TX/RX are a 150/0,
+b 0/100, c 100/100, and d 0/0; total RX is 200 bytes. Reset and replay reproduce the
 same results. Tests cover standalone, engine, API, and Chromium dashboard behavior.
+
+
+### Focused Network metric examples
+
+Import [`network_jitter.json`](test_data/milestone4/network_jitter.json) to send
+three 100-byte packets at time 0 over a 100-byte/time-unit FIFO link with zero
+propagation and capacity 4. Deliveries at 1, 2, and 3 have delays 1, 2, 3:
+jitter = (1 + 1) / 2 = 1 unit. Delivery/drop rates are 100%/0%, TX/RX are 300/300,
+and final simulation time is 4.
+
+Import [`network_drop.json`](test_data/milestone4/network_drop.json) for two sends
+at 0 with waiting capacity 0. One transmits and the other drops as QUEUE_FULL.
+Delivery/drop rates are 50%/50%, jitter is null, TX/RX are 100/100, and final time
+is 2. Both examples use existing Start/Step/Run/Reset controls and replay exactly.
+They are focused correctness fixtures, not the full policy experiments.

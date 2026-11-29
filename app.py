@@ -10,7 +10,9 @@ from src.parallel.parallel import compare_core_counts
 from src.core.simulation import SimulationEngine, SimulationExecutionError
 from src.managers.memory.memory_manager import MemoryManager
 from src.managers.device import DeviceManager
-from src.managers.device.json_inputs import parse_device_configs, parse_device_requests
+from src.managers.device.json_inputs import (
+    parse_device_configs, parse_device_requests, parse_device_events,
+)
 from src.managers.security import SecurityManager
 from src.managers.network import NetworkManager
 from src.managers.network.json_inputs import (
@@ -178,6 +180,7 @@ def build_simulation_candidate(data: Any) -> SimulationEngine:
     if "network_events" in data:
         raise ValueError("Network events must belong to network.events")
     device_configs = parse_device_configs(data.get("devices", []))
+    device_events = parse_device_events(data.get("device_events", []), device_configs)
     if "network" in data:
         validate_json_numbers(data)
     network_settings = (parse_network_settings(data["network"])
@@ -255,6 +258,7 @@ def build_simulation_candidate(data: Any) -> SimulationEngine:
         network_manager=NetworkManager(network_settings.config)
         if network_settings is not None and network_settings.enabled else None,
         network_events=network_settings.events if network_settings else (),
+        device_events=device_events,
     )
 
     return candidate
