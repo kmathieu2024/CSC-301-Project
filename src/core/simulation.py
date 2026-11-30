@@ -1607,6 +1607,16 @@ class SimulationEngine:
             "file_tree": self.get_file_tree(),
             "file_storage_used": self.file_manager.storage_used(),
             "security_enabled": self.security_manager is not None,
+            "security_current_session": (
+                self.security_manager.current_session
+                if self.security_manager is not None else None
+            ),
+            "security_login_statistics": (
+                self.security_manager.login_statistics
+                if self.security_manager is not None else {
+                    "successful": 0, "failed": 0, "logouts": 0, "by_user": {}
+                }
+            ),
             "security_users": (
                 self.security_manager.users if self.security_manager is not None else []
             ),

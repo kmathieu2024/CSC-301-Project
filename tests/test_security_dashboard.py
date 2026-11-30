@@ -251,3 +251,30 @@ def test_draft_change_invalidates_demo_before_its_file_finishes_loading(
     routes[0].fulfill(json=workload())
     expect(page.locator("#network-demo-status")).to_contain_text("superseded")
     assert state(page) == before
+
+
+def test_dashboard_simulated_session_controls_and_login_statistics(
+    page: Page, network_url: str,
+) -> None:
+    page.goto(network_url)
+    data = workload()
+    data["security"] = {
+        "enabled": True,
+        "roles": [{"name": "reader", "permissions": ["file:read"]}],
+        "users": [{"username": "P", "roles": ["reader"]}],
+    }
+    load(page, data)
+    run(page)
+    tab(page, "Security")
+
+    page.locator("#security-session-user").select_option("P")
+    page.locator("#security-login").click()
+    expect(page.locator("#security-current-session")).to_have_text("P")
+    expect(page.locator("#security-login-success-count")).to_have_text("1")
+
+    page.locator("#security-logout").click()
+    expect(page.locator("#security-current-session")).to_have_text("None")
+    expect(page.locator("#security-logout-count")).to_have_text("1")
+    audit = page.locator("#security-audit-body").inner_text()
+    assert "login" in audit
+    assert "logout" in audit

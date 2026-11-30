@@ -30,6 +30,11 @@ class SecurityManager:
         self._roles: dict[str, set[str]] = {}
         self._security_events: list[dict[str, object]] = []
         self._audit_log: list[dict[str, object]] = []
+        # This is a simulated dashboard session, not an OS credential boundary.
+        self._current_session: str | None = None
+        self._login_statistics: dict[str, dict[str, int]] = {}
+        self._consecutive_failed_logins: dict[str, int] = {}
+        self.failed_login_threshold = 3
         self.current_time: int | float = 0
         self.scenario_id = "default"
 
@@ -135,6 +140,8 @@ class SecurityManager:
             "message": message,
             "scenario_id": self.scenario_id,
         }
+        if not allowed and resource == "file":
+            event["alert_rule"] = "forbidden_file_access"
         self._security_events.append(event)
         # Each authorization decision is also recorded in the durable audit log.
         self._audit_log.append({
@@ -149,7 +156,120 @@ class SecurityManager:
             "outcome": event["outcome"],
             "message": message,
             "scenario_id": self.scenario_id,
+            **({"alert_rule": event["alert_rule"]} if "alert_rule" in event else {}),
         })
+
+    def _login_counters(self, username: str) -> dict[str, int]:
+        return self._login_statistics.setdefault(
+            username, {"successful": 0, "failed": 0, "logouts": 0}
+        )
+
+    def _record_authentication_event(
+        self, username: str, action: str, outcome: str, message: str,
+        *, severity: str = "info", alert_rule: str | None = None,
+    ) -> None:
+        event = {
+            "timestamp": self.current_time,
+            "manager": "security",
+            "event_type": "security_alert" if alert_rule else "authentication",
+            "entity_id": username,
+            "action": action,
+            "resource_type": "authentication",
+            "resource": username,
+            "outcome": outcome,
+            "severity": severity,
+            "message": message,
+            "scenario_id": self.scenario_id,
+        }
+        if alert_rule:
+            event["alert_rule"] = alert_rule
+        self._security_events.append(event)
+        self._audit_log.append({
+            "timestamp": self.current_time,
+            "manager": "security",
+            "event_type": event["event_type"],
+            "actor": username,
+            "entity_id": username,
+            "action": action,
+            "resource_type": "authentication",
+            "resource": username,
+            "outcome": outcome,
+            "severity": severity,
+            "message": message,
+            "scenario_id": self.scenario_id,
+            **({"alert_rule": alert_rule} if alert_rule else {}),
+        })
+
+    def login(self, username: str) -> bool:
+        """Select an active account as the current simulated dashboard session.
+
+        This is intentionally session selection rather than password
+        authentication. Protected simulator operations continue to authorize
+        their process IDs independently.
+        """
+        if not isinstance(username, str) or not username.strip():
+            raise SecurityError("Login username must be a non-empty string")
+        username = username.strip()
+        counters = self._login_counters(username)
+        account = self._users.get(username)
+        if account is None or not account["active"]:
+            counters["failed"] += 1
+            failures = self._consecutive_failed_logins.get(username, 0) + 1
+            self._consecutive_failed_logins[username] = failures
+            message = (
+                f"Login failed for unknown user '{username}'"
+                if account is None else f"Login failed for disabled user '{username}'"
+            )
+            self._record_authentication_event(
+                username, "login", "failed", message, severity="warning"
+            )
+            if failures >= self.failed_login_threshold and failures % self.failed_login_threshold == 0:
+                self._record_authentication_event(
+                    username, "repeated_failed_login", "alerted",
+                    f"User '{username}' has {failures} consecutive failed login attempts",
+                    severity="high", alert_rule="repeated_failed_logins",
+                )
+            return False
+
+        if self._current_session is not None and self._current_session != username:
+            self.logout()
+        counters["successful"] += 1
+        self._consecutive_failed_logins[username] = 0
+        self._current_session = username
+        self._record_authentication_event(
+            username, "login", "success", f"User '{username}' selected as the active session"
+        )
+        return True
+
+    def logout(self) -> bool:
+        """End the current simulated dashboard session, if one exists."""
+        if self._current_session is None:
+            return False
+        username = self._current_session
+        self._current_session = None
+        self._login_counters(username)["logouts"] += 1
+        self._record_authentication_event(
+            username, "logout", "success", f"User '{username}' logged out"
+        )
+        return True
+
+    @property
+    def current_session(self) -> str | None:
+        return self._current_session
+
+    @property
+    def login_statistics(self) -> dict[str, object]:
+        """Return aggregate and per-user login counters as a defensive snapshot."""
+        by_user = {
+            username: counters.copy()
+            for username, counters in sorted(self._login_statistics.items())
+        }
+        return {
+            "successful": sum(item["successful"] for item in by_user.values()),
+            "failed": sum(item["failed"] for item in by_user.values()),
+            "logouts": sum(item["logouts"] for item in by_user.values()),
+            "by_user": by_user,
+        }
 
     def create_role(
         self, name: str, permissions: Iterable[str] = (), *, actor: str = "system"
@@ -191,6 +311,8 @@ class SecurityManager:
         """Remove an account while retaining its historical audit records."""
         if username not in self._users:
             raise SecurityError(f"Unknown user: {username}")
+        if self._current_session == username:
+            self.logout()
         del self._users[username]
         self._record_audit("remove_user", actor, username)
 
@@ -249,6 +371,8 @@ class SecurityManager:
         """Disable an account without deleting it or its role assignments."""
         if username not in self._users:
             raise SecurityError(f"Unknown user: {username}")
+        if self._current_session == username:
+            self.logout()
         self._users[username]["active"] = False
         self._record_audit("disable_user", actor, username)
 
