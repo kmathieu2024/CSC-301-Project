@@ -1,8 +1,9 @@
 # Device and Network policy experiments
 
 This directory executes the Device/Network portions of
-[the team's experiment plan](../docs/milestone4_experiment_plan.md). The Memory
-experiments are outside this study. See [RESULTS.md](RESULTS.md) for tables,
+[the team's experiment plan](../docs/milestone4_experiment_plan.md). The
+[Memory study](memory/README.md) has its own runner and exports.
+See [RESULTS.md](RESULTS.md) for tables,
 interpretation and figure links, and [inventory.txt](inventory.txt) for every
 prospective artifact. Simulator source: `1435cb4ad5bc430a72119979c9ee9389e842f8b8`.
 

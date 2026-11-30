@@ -1,0 +1,13 @@
+case_id,trace,frames,policy,references,hits,faults,fault_rate,evictions,fault_latency_units
+locality_1_fifo,locality,1,FIFO,12,0,12,1.0,11,120
+locality_1_lru,locality,1,LRU,12,0,12,1.0,11,120
+locality_3_fifo,locality,3,FIFO,12,4,8,0.6666666666666666,5,80
+locality_3_lru,locality,3,LRU,12,5,7,0.5833333333333334,4,70
+locality_5_fifo,locality,5,FIFO,12,8,4,0.3333333333333333,0,40
+locality_5_lru,locality,5,LRU,12,8,4,0.3333333333333333,0,40
+stress_1_fifo,stress,1,FIFO,200,0,200,1.0,199,2000
+stress_1_lru,stress,1,LRU,200,0,200,1.0,199,2000
+stress_3_fifo,stress,3,FIFO,200,0,200,1.0,197,2000
+stress_3_lru,stress,3,LRU,200,0,200,1.0,197,2000
+stress_5_fifo,stress,5,FIFO,200,0,200,1.0,195,2000
+stress_5_lru,stress,5,LRU,200,0,200,1.0,195,2000

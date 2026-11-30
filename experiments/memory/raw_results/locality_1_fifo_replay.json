@@ -1,0 +1,200 @@
+{
+  "final_frames": [
+    [
+      "trace",
+      3
+    ]
+  ],
+  "initial_frames": [
+    null
+  ],
+  "metrics": {
+    "average_access_time": 11.0,
+    "evictions": 11,
+    "fault_latency": 120,
+    "fault_rate": 1.0,
+    "faults": 12,
+    "hits": 0,
+    "references": 12,
+    "used_frames": 1
+  },
+  "timeline": [
+    {
+      "address": 64,
+      "evicted": null,
+      "fault": true,
+      "frame": 0,
+      "latency": 10,
+      "offset": 64,
+      "page": 0,
+      "physical_address": 64,
+      "pid": "trace",
+      "reference_index": 0
+    },
+    {
+      "address": 4256,
+      "evicted": [
+        "trace",
+        0
+      ],
+      "fault": true,
+      "frame": 0,
+      "latency": 10,
+      "offset": 160,
+      "page": 1,
+      "physical_address": 160,
+      "pid": "trace",
+      "reference_index": 1
+    },
+    {
+      "address": 68,
+      "evicted": [
+        "trace",
+        1
+      ],
+      "fault": true,
+      "frame": 0,
+      "latency": 10,
+      "offset": 68,
+      "page": 0,
+      "physical_address": 68,
+      "pid": "trace",
+      "reference_index": 2
+    },
+    {
+      "address": 8368,
+      "evicted": [
+        "trace",
+        0
+      ],
+      "fault": true,
+      "frame": 0,
+      "latency": 10,
+      "offset": 176,
+      "page": 2,
+      "physical_address": 176,
+      "pid": "trace",
+      "reference_index": 3
+    },
+    {
+      "address": 72,
+      "evicted": [
+        "trace",
+        2
+      ],
+      "fault": true,
+      "frame": 0,
+      "latency": 10,
+      "offset": 72,
+      "page": 0,
+      "physical_address": 72,
+      "pid": "trace",
+      "reference_index": 4
+    },
+    {
+      "address": 12480,
+      "evicted": [
+        "trace",
+        0
+      ],
+      "fault": true,
+      "frame": 0,
+      "latency": 10,
+      "offset": 192,
+      "page": 3,
+      "physical_address": 192,
+      "pid": "trace",
+      "reference_index": 5
+    },
+    {
+      "address": 76,
+      "evicted": [
+        "trace",
+        3
+      ],
+      "fault": true,
+      "frame": 0,
+      "latency": 10,
+      "offset": 76,
+      "page": 0,
+      "physical_address": 76,
+      "pid": "trace",
+      "reference_index": 6
+    },
+    {
+      "address": 4260,
+      "evicted": [
+        "trace",
+        0
+      ],
+      "fault": true,
+      "frame": 0,
+      "latency": 10,
+      "offset": 164,
+      "page": 1,
+      "physical_address": 164,
+      "pid": "trace",
+      "reference_index": 7
+    },
+    {
+      "address": 80,
+      "evicted": [
+        "trace",
+        1
+      ],
+      "fault": true,
+      "frame": 0,
+      "latency": 10,
+      "offset": 80,
+      "page": 0,
+      "physical_address": 80,
+      "pid": "trace",
+      "reference_index": 8
+    },
+    {
+      "address": 8372,
+      "evicted": [
+        "trace",
+        0
+      ],
+      "fault": true,
+      "frame": 0,
+      "latency": 10,
+      "offset": 180,
+      "page": 2,
+      "physical_address": 180,
+      "pid": "trace",
+      "reference_index": 9
+    },
+    {
+      "address": 84,
+      "evicted": [
+        "trace",
+        2
+      ],
+      "fault": true,
+      "frame": 0,
+      "latency": 10,
+      "offset": 84,
+      "page": 0,
+      "physical_address": 84,
+      "pid": "trace",
+      "reference_index": 10
+    },
+    {
+      "address": 12484,
+      "evicted": [
+        "trace",
+        0
+      ],
+      "fault": true,
+      "frame": 0,
+      "latency": 10,
+      "offset": 196,
+      "page": 3,
+      "physical_address": 196,
+      "pid": "trace",
+      "reference_index": 11
+    }
+  ]
+}
