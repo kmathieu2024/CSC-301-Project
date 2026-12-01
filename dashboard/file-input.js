@@ -72,6 +72,9 @@ function renderFileRequestEditor() {
                 button.type = "button";
                 button.className = "memory-secondary";
                 button.textContent = action;
+                // Rows are rebuilt when results render, including during Run/Step.
+                // Newly created controls must inherit the current execution lock.
+                button.disabled = busy || running;
                 button.setAttribute("aria-label", action + " file request " + process.pid + " offset " + offset);
                 button.onclick = function () {
                     if (busy) return;

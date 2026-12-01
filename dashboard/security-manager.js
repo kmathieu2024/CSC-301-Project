@@ -29,6 +29,7 @@ function renderSecurityManager(results) {
         : "Security is disabled. File, Device, and Network requests retain legacy behavior.";
 
     const sessionSelect = document.getElementById("security-session-user");
+    const usernameInput = document.getElementById("security-session-username");
     const loginButton = document.getElementById("security-login");
     const logoutButton = document.getElementById("security-logout");
     const sessionUser = results.security_current_session || "";
@@ -45,10 +46,10 @@ function renderSecurityManager(results) {
         option.disabled = !user.active;
         sessionSelect.appendChild(option);
     });
-    sessionSelect.disabled = !results.security_enabled;
-    loginButton.disabled = !results.security_enabled;
-    logoutButton.disabled = !results.security_enabled || !sessionUser;
+    sessionSelect.dataset.securityEnabled = String(!!results.security_enabled);
     sessionSelect.value = sessionUser || selectedUser;
+    usernameInput.value = sessionUser || usernameInput.value || sessionSelect.value;
+    updateSecuritySessionControls();
 
     const stats = results.security_login_statistics || {};
     document.getElementById("security-login-success-count").textContent = stats.successful || 0;
@@ -130,14 +131,39 @@ function renderSecurityManager(results) {
 }
 
 
+function updateSecuritySessionControls() {
+    const sessionSelect = document.getElementById("security-session-user");
+    const usernameInput = document.getElementById("security-session-username");
+    const loginButton = document.getElementById("security-login");
+    const logoutButton = document.getElementById("security-logout");
+    const enabled = sessionSelect.dataset.securityEnabled === "true";
+    const unavailable = typeof busy !== "undefined" && busy;
+    usernameInput.disabled = !enabled || unavailable;
+    sessionSelect.disabled = !enabled || unavailable;
+    loginButton.disabled = !enabled || unavailable;
+    const activeSession = document.getElementById("security-current-session").textContent.trim();
+    logoutButton.disabled = !enabled || unavailable || !activeSession || activeSession === "None";
+}
+
+window.updateSecuritySessionControls = updateSecuritySessionControls;
+
 async function submitSecuritySessionAction(action) {
     const status = document.getElementById("security-session-status");
-    const username = document.getElementById("security-session-user").value;
+    const usernameInput = document.getElementById("security-session-username");
+    const selectedUsername = document.getElementById("security-session-user").value;
+    const username = usernameInput.value.trim() || selectedUsername;
     if (action === "login" && !username) {
-        status.textContent = "Select a user before starting a session.";
+        status.textContent = "Enter a username or choose a configured user.";
         return;
     }
-    status.textContent = action === "login" ? "Selecting session…" : "Ending session…";
+
+    const requestToken = beginSecuritySessionAction();
+    if (requestToken === null) {
+        status.textContent = "Authentication is unavailable while the simulation is executing.";
+        return;
+    }
+
+    status.textContent = action === "login" ? "Submitting login attempt…" : "Ending session…";
     try {
         const response = await fetch(`/api/security/${action}`, {
             method: "POST",
@@ -145,12 +171,24 @@ async function submitSecuritySessionAction(action) {
             body: action === "login" ? JSON.stringify({username}) : "{}"
         });
         const result = await response.json();
-        if (result.security_enabled !== undefined) renderSecurityManager(result);
-        status.textContent = response.ok
-            ? (action === "login" ? `Active session: ${result.security_current_session}` : "You are logged out.")
-            : (result.error || "Security session action failed.");
+
+        // Failed login (HTTP 401) still returns an authoritative updated snapshot.
+        if (isSecuritySessionActionCurrent(requestToken) &&
+                result && result.security_enabled !== undefined) {
+            showResults(result);
+            status.textContent = response.ok
+                ? (action === "login"
+                    ? `Active session: ${result.security_current_session}`
+                    : "You are logged out.")
+                : (result.error || "Login attempt failed.");
+        } else if (isSecuritySessionActionCurrent(requestToken)) {
+            status.textContent = result.error || "Security session action failed.";
+        }
     } catch (error) {
-        status.textContent = `Security session action failed: ${error.message}`;
+        if (isSecuritySessionActionCurrent(requestToken))
+            status.textContent = `Security session action failed: ${error.message}`;
+    } finally {
+        finishSecuritySessionAction(requestToken);
     }
 }
 
@@ -159,4 +197,9 @@ document.getElementById("security-login").addEventListener("click", () => {
 });
 document.getElementById("security-logout").addEventListener("click", () => {
     submitSecuritySessionAction("logout");
+});
+
+document.getElementById("security-session-user").addEventListener("change", event => {
+    if (event.target.value)
+        document.getElementById("security-session-username").value = event.target.value;
 });

@@ -693,9 +693,16 @@
                 <p id="security-status" role="status">Start a simulation to view the active security policy.</p>
                 <div class="process-fields">
                     <div>
-                        <label for="security-session-user">Select simulated session</label>
+                        <label for="security-session-username">Username for login attempt</label>
+                        <input id="security-session-username" type="text"
+                               placeholder="Enter a configured or unknown username"
+                               autocomplete="off" disabled>
+                        <p class="field-hint">Enter any username to demonstrate failed attempts, including unknown or disabled accounts.</p>
+                    </div>
+                    <div>
+                        <label for="security-session-user">Or choose a configured user</label>
                         <select id="security-session-user" disabled>
-                            <option value="">Start a security-enabled simulation</option>
+                            <option value="">Choose a configured user</option>
                         </select>
                     </div>
                     <div class="form-actions">

@@ -353,6 +353,9 @@ def security_login():
     data = request.get_json(silent=True)
     if not isinstance(data, dict) or not isinstance(data.get("username"), str):
         return jsonify({"error": "A username is required"}), 400
+    # Authentication activity belongs to the current simulation snapshot,
+    # not whichever timestamp the last authorization check happened to use.
+    manager.set_context(engine.current_time, engine.scenario_id)
     try:
         success = manager.login(data["username"])
     except ValueError as error:
@@ -373,6 +376,7 @@ def security_logout():
     manager = engine.security_manager
     if manager is None:
         return jsonify({"error": "Security is not enabled for this simulation"}), 400
+    manager.set_context(engine.current_time, engine.scenario_id)
     if not manager.logout():
         return jsonify({"error": "No active security session"}), 400
     engine._sync_security_events()

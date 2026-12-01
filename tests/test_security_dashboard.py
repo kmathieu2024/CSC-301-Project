@@ -278,3 +278,71 @@ def test_dashboard_simulated_session_controls_and_login_statistics(
     audit = page.locator("#security-audit-body").inner_text()
     assert "login" in audit
     assert "logout" in audit
+
+
+def test_dashboard_allows_unknown_username_and_refreshes_failed_login_results(
+    page: Page, network_url: str,
+) -> None:
+    page.goto(network_url)
+    data = workload()
+    data["security"] = policy()
+    load(page, data)
+    run(page)
+
+    tab(page, "Security")
+    username = page.locator("#security-session-username")
+    expect(username).to_be_enabled()
+    username.fill("not-configured")
+    for attempt in range(3):
+        page.locator("#security-login").click()
+        expect(page.locator("#security-session-status")).to_contain_text(
+            "Unknown or disabled user", timeout=10000,
+        )
+        page.wait_for_function("busy === false", timeout=10000)
+
+    snapshot = page.evaluate("JSON.parse(resultsJson)")
+    assert snapshot["security_login_statistics"]["failed"] == 3
+    assert snapshot["audit_log"][-1]["action"] == "repeated_failed_login"
+    assert snapshot["security_alerts"][-1]["alert_rule"] == "repeated_failed_logins"
+    expect(page.locator("#security-login-failed-count")).to_have_text("3")
+
+
+def test_authentication_request_excludes_run_step_reset_and_workload_replacement(
+    page: Page, network_url: str,
+) -> None:
+    page.goto(network_url)
+    data = workload()
+    data["security"] = policy()
+    load(page, data)
+    run(page)
+    tab(page, "Security")
+    page.locator("#security-session-username").fill("P")
+
+    held = []
+    page.evaluate("window.securityRequestHeld = false")
+
+    def hold_login(route):
+        held.append(route)
+        page.evaluate("window.securityRequestHeld = true")
+
+    page.route("**/api/security/login", hold_login)
+    page.locator("#security-login").click()
+    page.wait_for_function("window.securityRequestHeld === true")
+    page.wait_for_function("busy === true")
+    time_before = simulator_api.engine.current_time
+
+    page.evaluate("runSimulation(); stepSimulation(); resetSimulation();")
+    replacement_error = page.evaluate("""async data => {
+        try { await loadWorkload(data); return null; }
+        catch (error) { return error.message; }
+    }""", workload())
+
+    assert "Pause before importing a workload" in replacement_error
+    assert simulator_api.engine.current_time == time_before
+    assert page.evaluate("busy") is True
+
+    held[0].continue_()
+    page.wait_for_function("busy === false", timeout=10000)
+    page.unroute("**/api/security/login")
+    assert simulator_api.engine.current_time == time_before
+    assert page.evaluate("JSON.parse(resultsJson).security_current_session") == "P"

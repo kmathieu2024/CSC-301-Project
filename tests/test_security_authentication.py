@@ -133,3 +133,42 @@ def test_simulation_results_expose_session_statistics_and_authentication_events(
         for event in results["events"]
         if event["manager"] == "security"
     )
+
+
+def test_simulation_reset_ends_session_and_clears_run_scoped_login_counters():
+    security = configured_security()
+    engine = SimulationEngine(
+        [Process("alice", 0, 1)], security_manager=security,
+        scenario_id="reset-scenario",
+    )
+    security.set_context(12, "reset-scenario")
+    assert security.login("alice") is True
+    assert security.login("unknown") is False
+    assert security.login("unknown") is False
+    audit_before_reset = len(security.audit_log)
+
+    engine.reset()
+
+    assert security.current_session is None
+    assert security.login_statistics == {
+        "successful": 0, "failed": 0, "logouts": 0, "by_user": {},
+    }
+    assert len(security.audit_log) == audit_before_reset + 1
+    reset_logout = security.audit_log[-1]
+    assert reset_logout["action"] == "logout"
+    assert reset_logout["timestamp"] == 0
+    assert reset_logout["scenario_id"] == "reset-scenario"
+    assert "simulation was reset" in reset_logout["message"]
+    assert any(
+        event["action"] == "logout" and "simulation was reset" in event["message"]
+        for event in engine.events
+    )
+
+    # Two pre-reset failures do not carry over into the new run's threshold.
+    assert security.login("unknown") is False
+    assert security.login_statistics["failed"] == 1
+    new_alerts = [
+        event for event in security.security_alerts
+        if event.get("alert_rule") == "repeated_failed_logins"
+    ]
+    assert new_alerts == []

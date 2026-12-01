@@ -253,6 +253,22 @@ class SecurityManager:
         )
         return True
 
+    def reset_authentication_state(self) -> None:
+        """End the active session and clear run-scoped authentication counters.
+
+        Authentication and security event history remains append-only. If a
+        session is active, its termination is audited before counters are reset.
+        """
+        if self._current_session is not None:
+            username = self._current_session
+            self._current_session = None
+            self._record_authentication_event(
+                username, "logout", "success",
+                f"User '{username}' logged out because the simulation was reset",
+            )
+        self._login_statistics.clear()
+        self._consecutive_failed_logins.clear()
+
     @property
     def current_session(self) -> str | None:
         return self._current_session

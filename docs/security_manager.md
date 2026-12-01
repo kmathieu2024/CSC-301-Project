@@ -134,7 +134,24 @@ After starting a Security-enabled simulation, select a user with
 End the active selection with `POST /api/security/logout`. Both endpoints
 return the updated simulation snapshot, including `security_current_session`
 and `security_login_statistics`. A failed selection returns HTTP 401 with the
-updated counters, events, and audit history.
+updated counters, events, and audit history. Before each authentication action,
+the API synchronizes the Security Manager context to the engine's current
+simulation time and scenario ID, so authentication records cannot inherit a
+stale timestamp from an earlier authorization decision.
+
+The dashboard accepts a username directly as well as offering the configured
+user selector. This permits demonstrations of unknown and disabled-account
+failures. Successful and failed authentication responses both flow through
+the shared results renderer, keeping the visible results and JSON export
+snapshot synchronized. Authentication requests share the dashboard's
+execution lock: Run, Step, Reset, and workload replacement cannot overlap an
+in-flight login or logout request.
+
+Reset ends any active simulated session, clears run-scoped login statistics
+and consecutive-failure counters, and retains configured users, roles, and
+permissions. If a session was active, its reset-driven logout is appended to
+the audit history. Security events and the append-only audit history are
+retained as historical records; a reset does not erase them.
 
 The demonstration dataset is `test_data/milestone4/security.json`. It defines
 three users (`alice`, `bob`, and `charlie`), two roles (`admin` and `reader`),

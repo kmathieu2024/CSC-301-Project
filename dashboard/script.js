@@ -595,6 +595,39 @@ function unlockWorkloadEditing() {
 }
 
 
+let securityActionGeneration = 0;
+
+function refreshSecuritySessionControls() {
+    if (typeof window.updateSecuritySessionControls === "function")
+        window.updateSecuritySessionControls();
+}
+
+function beginSecuritySessionAction() {
+    if (busy || running) return null;
+    busy = true;
+    const token = ++securityActionGeneration;
+    invalidateWorkloadImports();
+    lockWorkloadEditing();
+    updateManagerExportButtons();
+    updateManagerTestButtons();
+    refreshSecuritySessionControls();
+    return token;
+}
+
+function isSecuritySessionActionCurrent(token) {
+    return token === securityActionGeneration && busy;
+}
+
+function finishSecuritySessionAction(token) {
+    if (token !== securityActionGeneration) return;
+    busy = false;
+    unlockWorkloadEditing();
+    updateManagerExportButtons();
+    updateManagerTestButtons();
+    refreshSecuritySessionControls();
+}
+
+
 
 // Send information to Python.
 async function sendRequest(action, data = {}) {
@@ -760,6 +793,7 @@ async function stepSimulation() {
     if (running || busy) return;
 
     busy = true;
+    refreshSecuritySessionControls();
     updateManagerExportButtons();
     updateManagerTestButtons();
     simulationError.textContent = "";
@@ -773,6 +807,7 @@ async function stepSimulation() {
     } finally {
         busy = false;
         unlockWorkloadEditing();
+        refreshSecuritySessionControls();
         updateManagerExportButtons();
         updateManagerTestButtons();
     }
@@ -784,6 +819,7 @@ async function runSimulation() {
     if (running || busy) return;
 
     busy = true;
+    refreshSecuritySessionControls();
     updateManagerExportButtons();
     updateManagerTestButtons();
     simulationError.textContent = "";
@@ -807,6 +843,7 @@ async function runSimulation() {
         running = false;
         busy = false;
         unlockWorkloadEditing();
+        refreshSecuritySessionControls();
         updateManagerExportButtons();
         updateManagerTestButtons();
         document.getElementById("pause-button").disabled = true;
@@ -831,6 +868,7 @@ async function resetSimulation() {
     }
 
     busy = true;
+    refreshSecuritySessionControls();
     updateManagerExportButtons();
     updateManagerTestButtons();
     simulationError.textContent = "";
@@ -850,6 +888,7 @@ async function resetSimulation() {
         simulationError.textContent = error.message;
     } finally {
         busy = false;
+        refreshSecuritySessionControls();
         updateManagerExportButtons();
         updateManagerTestButtons();
     }
