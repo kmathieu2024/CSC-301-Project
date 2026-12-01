@@ -1,0 +1,23 @@
+{
+  "addresses": [
+    64,
+    4256,
+    68,
+    8368,
+    72,
+    12480,
+    76,
+    4260,
+    80,
+    8372,
+    84,
+    12484
+  ],
+  "memory": {
+    "algorithm": "LRU",
+    "fault_latency": 10,
+    "frame_count": 3,
+    "page_size": 4096
+  },
+  "trace": "test_data/milestone3/trace_locality.txt"
+}

@@ -2,8 +2,9 @@
 
 The Device and Network experiments have been executed with exported inputs, raw
 results, reset replays, CSVs and figures; see [experiment results](../experiments/RESULTS.md)
-and [reproducibility instructions](../experiments/README.md). The Memory
-experiments remain planned and were not executed as part of that study.
+and [reproducibility instructions](../experiments/README.md). The
+[Memory experiment results](../experiments/memory/README.md) cover the
+FIFO/LRU trace comparisons and reset replays.
 All times are simulated. For each case,
 record the commit SHA, workload ID and input JSON or trace, policy, configured
 parameters, seed if applicable, metrics with units, and the raw exported
