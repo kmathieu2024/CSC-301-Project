@@ -5,9 +5,12 @@ simulator. It provides user accounts, roles, permissions, authorization checks,
 security alerts, and an append-only audit history. File operations, Device
 requests, and Network sends use its existing authorization interface.
 
-This is a teaching simulator feature. It does not implement passwords, sessions,
-cryptographic identity, operating-system account isolation, or production-grade
-security boundaries.
+This is a teaching simulator feature, not a production security boundary. It
+supports simulated dashboard session selection: an active configured username
+can be selected with Login and cleared with Logout. This is intentionally not
+password authentication. File, Device, and Network operations continue to use
+their process IDs as authorization identities, independently of the selected
+dashboard session.
 
 ## Policy format
 
@@ -108,16 +111,74 @@ The manager exposes `create_role`, `delete_role`, `add_user`, `remove_user`,
 File Manager's policy interface. Other manager integrations can pass a resource
 type using `authorize(..., resource="device")`.
 
+## Simulated sessions and login statistics
+
+The dashboard supports selecting an active configured user as the current
+simulated session and ending that session with Logout. Unknown and disabled
+users cannot be selected. This is a session-selection demonstration rather
+than password-based authentication; it does not establish a cryptographic
+identity or replace process-ID authorization for File, Device, and Network
+requests.
+
+The Security Manager tracks successful logins, failed login attempts, and
+logouts in aggregate and per-user counters. Each login attempt and logout is
+appended to the audit log and exposed as an authentication event. Three
+consecutive failed attempts for the same username trigger a high-severity
+`repeated_failed_logins` alert. A successful login resets that username's
+consecutive-failure counter.
+
+## Session API and demonstration dataset
+
+After starting a Security-enabled simulation, select a user with
+`POST /api/security/login` and a JSON body such as `{"username": "P1"}`.
+End the active selection with `POST /api/security/logout`. Both endpoints
+return the updated simulation snapshot, including `security_current_session`
+and `security_login_statistics`. A failed selection returns HTTP 401 with the
+updated counters, events, and audit history. Before each authentication action,
+the API synchronizes the Security Manager context to the engine's current
+simulation time and scenario ID, so authentication records cannot inherit a
+stale timestamp from an earlier authorization decision.
+
+The dashboard accepts a username directly as well as offering the configured
+user selector. This permits demonstrations of unknown and disabled-account
+failures. Successful and failed authentication responses both flow through
+the shared results renderer, keeping the visible results and JSON export
+snapshot synchronized. Authentication requests share the dashboard's
+execution lock: Run, Step, Reset, and workload replacement cannot overlap an
+in-flight login or logout request.
+
+Reset ends any active simulated session, clears run-scoped login statistics
+and consecutive-failure counters, and retains configured users, roles, and
+permissions. If a session was active, its reset-driven logout is appended to
+the audit history. Security events and the append-only audit history are
+retained as historical records; a reset does not erase them.
+
+The demonstration dataset is `test_data/milestone4/security.json`. It defines
+three users (`alice`, `bob`, and `charlie`), two roles (`admin` and `reader`),
+role permissions, and expected allowed/denied File operations. Its
+`expected_operations` list is exercised by the Security Manager regression test.
+
+## Security alert rules
+
+The manager exposes at least two distinct alert rules:
+
+- `forbidden_file_access`: a File authorization request is denied. This is a
+  warning-level alert.
+- `repeated_failed_logins`: a username reaches three consecutive failed
+  session-selection attempts. This is a high-severity alert.
+
 ## Events and audit records
 
 Every authorization decision generates a security event and an audit record.
 Allowed decisions use event type `authorization`; denied decisions use
-`security_alert` with warning severity. User, role, and permission configuration
-changes are also written to the audit log.
+`security_alert` with warning severity. Denied File requests are labeled with
+`forbidden_file_access`. Authentication attempts, session logouts, user, role,
+and permission configuration changes are also written to the audit log.
 
 `SimulationEngine.results()` and the Flask API expose `security_enabled`,
 `security_users`, `security_roles`, `security_events`, `security_alerts`, and
-`audit_log`. Security events also enter the shared `events` collection with
+`audit_log`, `security_current_session`, and `security_login_statistics`.
+Security events also enter the shared `events` collection with
 `manager: "security"`, including simulation timestamp and scenario ID. Resetting
 a simulation does not erase audit history; a replay appends new records.
 

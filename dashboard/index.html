@@ -691,6 +691,38 @@
             <section class="card">
                 <h2>Security Status</h2>
                 <p id="security-status" role="status">Start a simulation to view the active security policy.</p>
+                <div class="process-fields">
+                    <div>
+                        <label for="security-session-username">Username for login attempt</label>
+                        <input id="security-session-username" type="text"
+                               placeholder="Enter a configured or unknown username"
+                               autocomplete="off" disabled>
+                        <p class="field-hint">Enter any username to demonstrate failed attempts, including unknown or disabled accounts.</p>
+                    </div>
+                    <div>
+                        <label for="security-session-user">Or choose a configured user</label>
+                        <select id="security-session-user" disabled>
+                            <option value="">Choose a configured user</option>
+                        </select>
+                    </div>
+                    <div class="form-actions">
+                        <button id="security-login" class="primary" type="button" disabled>Log In / Select Session</button>
+                        <button id="security-logout" type="button" disabled>Log Out</button>
+                    </div>
+                </div>
+                <p id="security-session-status" role="status" aria-live="polite"></p>
+                <div class="table-container">
+                    <table class="process-table" aria-label="Security login statistics">
+                        <thead><tr><th scope="col">Successful Logins</th><th scope="col">Failed Logins</th><th scope="col">Logouts</th><th scope="col">Active Session</th></tr></thead>
+                        <tbody><tr><td id="security-login-success-count">0</td><td id="security-login-failed-count">0</td><td id="security-logout-count">0</td><td id="security-current-session">None</td></tr></tbody>
+                    </table>
+                </div>
+                <div class="table-container">
+                    <table class="process-table" aria-label="Per-user security login statistics">
+                        <thead><tr><th scope="col">Username</th><th scope="col">Successful</th><th scope="col">Failed</th><th scope="col">Logouts</th></tr></thead>
+                        <tbody id="security-login-stats-body"><tr><td colspan="4">No login activity recorded.</td></tr></tbody>
+                    </table>
+                </div>
                 <div class="table-container">
                     <table class="process-table" aria-label="Security users">
                         <thead><tr><th scope="col">Username</th><th scope="col">Roles</th><th scope="col">Status</th></tr></thead>
@@ -711,6 +743,16 @@
                     <table class="process-table" aria-label="Security events">
                         <thead><tr><th scope="col">Time</th><th scope="col">User</th><th scope="col">Action</th><th scope="col">Resource</th><th scope="col">Outcome</th><th scope="col">Details</th></tr></thead>
                         <tbody id="security-events-body"><tr><td colspan="6">No security events recorded.</td></tr></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="card">
+                <h2>Security Alerts</h2>
+                <div class="table-container">
+                    <table class="process-table" aria-label="Security alerts">
+                        <thead><tr><th scope="col">Time</th><th scope="col">User</th><th scope="col">Alert Rule</th><th scope="col">Severity</th><th scope="col">Details</th></tr></thead>
+                        <tbody id="security-alerts-body"><tr><td colspan="5">No security alerts recorded.</td></tr></tbody>
                     </table>
                 </div>
             </section>

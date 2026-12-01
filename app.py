@@ -342,6 +342,47 @@ def compare_memory():
         return jsonify({"error": str(error)}), 400
 
 
+@app.route("/api/security/login", methods=["POST"])
+def security_login():
+    """Select an active Security Manager account as the simulated session."""
+    if engine is None:
+        return jsonify({"error": "Start a simulation first"}), 400
+    manager = engine.security_manager
+    if manager is None:
+        return jsonify({"error": "Security is not enabled for this simulation"}), 400
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or not isinstance(data.get("username"), str):
+        return jsonify({"error": "A username is required"}), 400
+    # Authentication activity belongs to the current simulation snapshot,
+    # not whichever timestamp the last authorization check happened to use.
+    manager.set_context(engine.current_time, engine.scenario_id)
+    try:
+        success = manager.login(data["username"])
+    except ValueError as error:
+        return jsonify({"error": str(error)}), 400
+    engine._sync_security_events()
+    result = engine.results()
+    result["authentication_success"] = success
+    if not success:
+        result["error"] = "Unknown or disabled user"
+    return _simulation_response(result), (200 if success else 401)
+
+
+@app.route("/api/security/logout", methods=["POST"])
+def security_logout():
+    """End the active simulated Security Manager session."""
+    if engine is None:
+        return jsonify({"error": "Start a simulation first"}), 400
+    manager = engine.security_manager
+    if manager is None:
+        return jsonify({"error": "Security is not enabled for this simulation"}), 400
+    manager.set_context(engine.current_time, engine.scenario_id)
+    if not manager.logout():
+        return jsonify({"error": "No active security session"}), 400
+    engine._sync_security_events()
+    return _simulation_response(engine.results())
+
+
 @app.route("/api/step", methods=["POST"])
 def step():
     if engine is None:

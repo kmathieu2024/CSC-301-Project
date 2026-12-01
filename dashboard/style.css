@@ -245,10 +245,22 @@ body {
     font-size: 14px;
 }
 
+.field-hint {
+    color: #667085;
+    margin: 6px 0 0;
+    font-size: 13px;
+}
+
 .config-field .field-error {
     color: #b42318;
     margin: 6px 0 0;
     font-size: 14px;
+}
+
+.field-hint {
+    color: #667085;
+    margin: 6px 0 0;
+    font-size: 13px;
 }
 
 input[aria-invalid="true"] {
@@ -462,6 +474,12 @@ input[aria-invalid="true"] {
     color: #b42318;
     margin: 6px 0 0;
     font-size: 14px;
+}
+
+.field-hint {
+    color: #667085;
+    margin: 6px 0 0;
+    font-size: 13px;
 }
 
 #memory [aria-invalid="true"] {

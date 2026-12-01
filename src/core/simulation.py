@@ -157,10 +157,13 @@ class SimulationEngine:
         self._blocks_done = set()
         self._files_done = set()
         if self.security_manager is not None:
-            # Audit history survives reset. Only new events enter this run's
-            # unified event stream.
+            # Reset simulation-scoped authentication state while retaining the
+            # append-only security/audit history across runs. A reset-driven
+            # logout is new activity in this run and enters the unified stream.
             self._security_event_cursor = len(self.security_manager.security_events)
             self.security_manager.set_context(0, self.scenario_id)
+            self.security_manager.reset_authentication_state()
+            self._sync_security_events()
         else:
             self._security_event_cursor = 0
         self._device_submitted: dict[tuple[str, float], str | None] = {}
@@ -1607,6 +1610,16 @@ class SimulationEngine:
             "file_tree": self.get_file_tree(),
             "file_storage_used": self.file_manager.storage_used(),
             "security_enabled": self.security_manager is not None,
+            "security_current_session": (
+                self.security_manager.current_session
+                if self.security_manager is not None else None
+            ),
+            "security_login_statistics": (
+                self.security_manager.login_statistics
+                if self.security_manager is not None else {
+                    "successful": 0, "failed": 0, "logouts": 0, "by_user": {}
+                }
+            ),
             "security_users": (
                 self.security_manager.users if self.security_manager is not None else []
             ),

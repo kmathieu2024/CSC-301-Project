@@ -1,0 +1,49 @@
+{
+  "enabled": true,
+  "description": "Milestone 4 Security Manager demonstration dataset",
+  "roles": [
+    {
+      "name": "admin",
+      "permissions": ["*"]
+    },
+    {
+      "name": "reader",
+      "permissions": ["file:read", "file:list", "file:metadata"]
+    }
+  ],
+  "users": [
+    {"username": "alice", "roles": ["admin"]},
+    {"username": "bob", "roles": ["reader"]},
+    {"username": "charlie", "roles": []}
+  ],
+  "expected_operations": [
+    {
+      "username": "alice",
+      "resource": "file",
+      "action": "create",
+      "path": "/public/report.txt",
+      "expected": "allowed"
+    },
+    {
+      "username": "bob",
+      "resource": "file",
+      "action": "read",
+      "path": "/public/report.txt",
+      "expected": "allowed"
+    },
+    {
+      "username": "bob",
+      "resource": "file",
+      "action": "delete",
+      "path": "/public/report.txt",
+      "expected": "denied"
+    },
+    {
+      "username": "charlie",
+      "resource": "file",
+      "action": "read",
+      "path": "/public/report.txt",
+      "expected": "denied"
+    }
+  ]
+}
