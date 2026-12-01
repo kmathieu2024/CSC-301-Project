@@ -47,3 +47,20 @@ The repository's architecture PDF describes the File Manager API and shared
 file/user/permission data, but no separate point-by-point grading rubric was
 found in the uploaded clone. The implementation therefore addresses Issue #63
 and the available architecture/test documentation.
+
+
+## Required commands, simulated timestamps, and latency
+
+- `MKFILE path`, `CAT path`, and `RM path` are supported as aliases for
+  `CREATE path`, `READ path`, and `DELETE path`. The legacy command names remain
+  available and share the same authorization, validation, and error behavior.
+- File metadata timestamps are derived from the simulation clock, not the host
+  wall clock. The clock starts at simulation time zero (UTC Unix epoch) and is
+  advanced by the simulation engine immediately before a file request.
+  Standalone `FileManager` callers can set it with `set_simulation_time(value)`.
+  The clock is monotonic; an older simulation snapshot does not rewind file metadata time, and invalid or negative values are rejected.
+- Deterministic simulated command latency is measured in simulation time units:
+  create/mkfile = 2, read/cat = 1, and delete/rm = 2. The value is exposed as
+  both `duration` and `latency` on the unified file event and shown in the
+  dashboard File Activity table. This is an operation-cost metric; it does not
+  introduce wall-clock sleeping or independently advance CPU scheduling time.

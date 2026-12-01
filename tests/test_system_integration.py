@@ -357,3 +357,17 @@ def snapshot_file_state(node):
         metadata.owner, metadata.permissions, metadata.size,
         {name: snapshot_file_state(child) for name, child in node.children.items()},
     )
+
+
+def test_file_request_uses_simulated_timestamp_and_reports_latency():
+    process = Process("P1", 0, 3, file_requests={0: "mkfile /simulated.txt"})
+    engine = SimulationEngine([process])
+    results = engine.run()
+
+    file_event = next(event for event in results["events"] if event["manager"] == "file")
+    metadata = engine.file_manager.get_metadata("/simulated.txt")
+    assert file_event["timestamp"] == 0
+    assert file_event["duration"] == 2
+    assert file_event["latency"] == 2
+    assert metadata.created_at.year == 1970
+    assert metadata.created_at.timestamp() == 0

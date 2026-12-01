@@ -431,7 +431,6 @@ def test_file_command_script_matches_expected_results():
     assert fs.list_directory("/") == []
 
 
-@pytest.mark.xfail(strict=True, reason="M3-F01: mkfile command is missing")
 def test_required_mkfile_command():
     # This is a requirement check, not a passing implementation claim.
     fs = FileManager()
@@ -440,7 +439,6 @@ def test_required_mkfile_command():
     assert fs.read_file("/new.txt") == ""
 
 
-@pytest.mark.xfail(strict=True, reason="M3-F01: cat command is missing")
 def test_required_cat_command():
     fs = FileManager()
     fs.create_file("/notes.txt", "Hello")
@@ -448,7 +446,6 @@ def test_required_cat_command():
     assert result == "Hello"
 
 
-@pytest.mark.xfail(strict=True, reason="M3-F01: rm command is missing")
 def test_required_rm_command():
     fs = FileManager()
     fs.create_file("/notes.txt", "Hello")
@@ -651,3 +648,50 @@ def test_open_close_command_interface():
     assert fs.execute_command(f"HANDLE_READ {handle}") == "hello"
     assert fs.execute_command(f"CLOSE {handle}") is None
     assert fs.execute_command(f"CLOSE {handle}").startswith("Error:")
+
+
+def test_file_metadata_uses_simulated_clock_not_wall_clock():
+    from datetime import datetime, timezone
+
+    fs = FileManager()
+    fs.set_simulation_time(12)
+    fs.create_file("clock.txt", "a")
+    created = fs.get_metadata("clock.txt").created_at
+    assert created == datetime(1970, 1, 1, 0, 0, 12, tzinfo=timezone.utc)
+
+    fs.set_simulation_time(19)
+    fs.write_file("clock.txt", "updated")
+    updated = fs.get_metadata("clock.txt")
+    assert updated.created_at == created
+    assert updated.modified_at == datetime(1970, 1, 1, 0, 0, 19, tzinfo=timezone.utc)
+
+
+def test_simulation_clock_rejects_invalid_or_backward_values():
+    fs = FileManager()
+    fs.set_simulation_time(5)
+    fs.set_simulation_time(3)
+    fs.create_file("monotonic.txt")
+    assert fs.get_metadata("monotonic.txt").created_at.timestamp() == 5
+    for invalid in (-1, True, "6"):
+        with pytest.raises(ValueError):
+            fs.set_simulation_time(invalid)
+
+
+def test_required_command_aliases_report_deterministic_latency():
+    fs = FileManager()
+    assert fs.execute_command("mkfile /alias.txt") is None
+    assert fs.last_command_latency == 2
+    assert fs.execute_command("cat /alias.txt") == ""
+    assert fs.last_command_latency == 1
+    assert fs.execute_command("rm /alias.txt") is None
+    assert fs.last_command_latency == 2
+
+
+def test_legacy_file_commands_share_alias_latency():
+    fs = FileManager()
+    fs.execute_command("CREATE /legacy.txt")
+    assert fs.last_command_latency == 2
+    fs.execute_command("READ /legacy.txt")
+    assert fs.last_command_latency == 1
+    fs.execute_command("DELETE /legacy.txt")
+    assert fs.last_command_latency == 2

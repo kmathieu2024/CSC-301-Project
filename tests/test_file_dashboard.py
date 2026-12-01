@@ -349,3 +349,22 @@ def test_storage_updates_from_partial_snapshots_and_handles_are_closed(page, das
     run(page)
     assert file_rows(page)[5][3] == "Error"
     assert "closed" in file_rows(page)[5][4].lower()
+
+
+def test_file_latency_is_reported_without_changing_activity_columns(page, dashboard_url):
+    page.goto(dashboard_url)
+    tab(page, "File Manager")
+    page.evaluate("result => renderFileManager(result)", {
+        "events": [
+            {"manager": "file", "timestamp": 1, "entity_id": "P1",
+             "action": "MKFILE /notes.txt", "outcome": "success",
+             "duration": 2, "message": "Created /notes.txt"}
+        ]
+    })
+    assert file_rows(page) == [
+        ["1", "P1", "MKFILE /notes.txt", "Success", "Created /notes.txt"]
+    ]
+    expect(page.locator("#file-latency-summary")).to_contain_text(
+        "MKFILE /notes.txt"
+    )
+    expect(page.locator("#file-latency-summary")).to_contain_text("2 time units")

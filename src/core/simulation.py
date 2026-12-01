@@ -1097,6 +1097,7 @@ class SimulationEngine:
                             self.current_time, self.scenario_id
                         )
                     try:
+                        self.file_manager.set_simulation_time(self.current_time)
                         result = self.file_manager.execute_command(
                             command,
                             process_id=process.pid,
@@ -1348,7 +1349,8 @@ class SimulationEngine:
             "previous_state": process.state.value,
             "new_state": process.state.value,
             "outcome": "error" if failed else "success",
-            "duration": 0,
+            "duration": getattr(self.file_manager, "last_command_latency", 0),
+            "latency": getattr(self.file_manager, "last_command_latency", 0),
             "message": message,
             "scenario_id": self.scenario_id,
         })
