@@ -1,3 +1,5 @@
+import json
+
 import pytest
 from playwright.sync_api import expect
 
@@ -368,3 +370,56 @@ def test_file_latency_is_reported_without_changing_activity_columns(page, dashbo
         "MKFILE /notes.txt"
     )
     expect(page.locator("#file-latency-summary")).to_contain_text("2 time units")
+
+
+def test_reset_timestamps_latency_dashboard_and_json_export(page, dashboard_url):
+    prepare(page, dashboard_url, burst="4")
+    add_request(page, 0, "MKFILE /timeline.txt")
+    add_request(page, 1, 'WRITE /timeline.txt "second run content"')
+
+    # First run establishes the original creation/modification timestamps.
+    run(page)
+    first_snapshot = page.evaluate("JSON.parse(resultsJson)")
+    first_file = first_snapshot["file_tree"]["children"][0]
+    assert first_file["created_at"] == "1970-01-01T00:00:00+00:00"
+    assert first_file["modified_at"] == "1970-01-01T00:00:01+00:00"
+
+    # Reset retains the filesystem but starts process/event time from zero.
+    tab(page, "Process Manager")
+    page.locator("#reset-button").click()
+    page.wait_for_function("busy === false")
+    run(page)
+
+    second_snapshot = page.evaluate("JSON.parse(resultsJson)")
+    second_file = second_snapshot["file_tree"]["children"][0]
+    file_events = [
+        event for event in second_snapshot["events"] if event["manager"] == "file"
+    ]
+    assert [event["timestamp"] for event in file_events] == [0, 1]
+    assert [event["outcome"] for event in file_events] == ["error", "success"]
+    assert [event["latency"] for event in file_events] == [2, 2]
+    assert second_file["created_at"] == "1970-01-01T00:00:00+00:00"
+    assert second_file["modified_at"] == "1970-01-01T00:00:05+00:00"
+
+    # The dashboard shows run-local activity and the reported service costs.
+    assert [row[3] for row in file_rows(page)] == ["Error", "Success"]
+    expect(page.locator("#file-latency-summary")).to_contain_text(
+        "MKFILE /timeline.txt"
+    )
+    expect(page.locator("#file-latency-summary")).to_contain_text("2 time units")
+
+    # The downloaded JSON is the same snapshot displayed by the dashboard and
+    # retains both cumulative metadata timestamps and per-request latency.
+    tab(page, "Process Manager")
+    with page.expect_download() as download:
+        page.locator("#export-results-button").click()
+    with open(download.value.path(), encoding="utf-8") as exported:
+        exported_snapshot = json.load(exported)
+    assert exported_snapshot == second_snapshot
+    exported_file = exported_snapshot["file_tree"]["children"][0]
+    assert exported_file["created_at"] == second_file["created_at"]
+    assert exported_file["modified_at"] == second_file["modified_at"]
+    exported_events = [
+        event for event in exported_snapshot["events"] if event["manager"] == "file"
+    ]
+    assert [event["latency"] for event in exported_events] == [2, 2]

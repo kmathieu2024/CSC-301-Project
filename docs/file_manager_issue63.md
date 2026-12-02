@@ -54,13 +54,38 @@ and the available architecture/test documentation.
 - `MKFILE path`, `CAT path`, and `RM path` are supported as aliases for
   `CREATE path`, `READ path`, and `DELETE path`. The legacy command names remain
   available and share the same authorization, validation, and error behavior.
-- File metadata timestamps are derived from the simulation clock, not the host
-  wall clock. The clock starts at simulation time zero (UTC Unix epoch) and is
-  advanced by the simulation engine immediately before a file request.
-  Standalone `FileManager` callers can set it with `set_simulation_time(value)`.
-  The clock is monotonic; an older simulation snapshot does not rewind file metadata time, and invalid or negative values are rejected.
-- Deterministic simulated command latency is measured in simulation time units:
-  create/mkfile = 2, read/cat = 1, and delete/rm = 2. The value is exposed as
-  both `duration` and `latency` on the unified file event and shown in the
-  dashboard File Activity table. This is an operation-cost metric; it does not
-  introduce wall-clock sleeping or independently advance CPU scheduling time.
+- File metadata timestamps are derived from the simulated filesystem clock,
+  not the host wall clock. The clock starts at simulation time zero (UTC Unix
+  epoch). `SimulationEngine.current_time` remains local to each run, but the
+  engine adds a cumulative filesystem-clock offset before each file request.
+  When a reset preserves the filesystem, the elapsed time of the preceding
+  run is added to that offset. Thus a file created at run 1 time 0 and modified
+  at run 2 time 1 after a four-unit first run has timestamps 0 and 5. Standalone
+  `FileManager` callers can set its monotonic clock with
+  `set_simulation_time(value)`. Invalid, non-finite, or negative values are
+  rejected.
+- Every command supported by `execute_command()` has an explicit deterministic
+  reported service cost, in simulation time units:
+
+  | Cost | Commands |
+  | ---: | --- |
+  | 2 | `CREATE`, `MKFILE`, `WRITE`, `APPEND`, `DELETE`, `RM` |
+  | 2 | `MKDIR`, `RMDIR`, `CHMOD`, `HANDLE_WRITE` |
+  | 1 | `READ`, `CAT`, `LS`, `CD`, `PWD` |
+  | 1 | `STAT`, `STORAGE`, `OPEN`, `CLOSE`, `HANDLE_READ` |
+
+  Aliases have the same cost as their corresponding legacy commands. The
+  command must have valid syntax and arguments, and any applicable
+  authorization checks must pass before its cost is recorded. Malformed or
+  unknown commands, unresolved paths, invalid handles, and denied operations
+  report zero. A syntactically valid, authorized request that reaches the
+  filesystem backend and then encounters a state conflict (such as an existing
+  destination or a non-empty directory) retains the modeled cost. Query and
+  handle operations without an authorizer are charged only after they succeed.
+  The cost is exposed as both `duration` and `latency` on unified file events.
+  It is a reported operation-cost metric: it does not sleep, block processes,
+  advance `SimulationEngine.current_time`, or alter CPU scheduling. The
+  dashboard displays it in the latency summary above the File Activity table.
+- File tree snapshots include each node's `created_at`, `modified_at`, and
+  `accessed_at` timestamps as UTC ISO-8601 strings. These fields are retained
+  in the dashboard's full simulation-results JSON export.

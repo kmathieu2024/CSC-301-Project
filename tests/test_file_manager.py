@@ -695,3 +695,102 @@ def test_legacy_file_commands_share_alias_latency():
     assert fs.last_command_latency == 1
     fs.execute_command("DELETE /legacy.txt")
     assert fs.last_command_latency == 2
+
+
+def test_every_supported_command_has_an_explicit_latency_cost():
+    # No recognized FileManager command should silently fall through to zero.
+    expected = {
+        "CREATE": 2, "MKFILE": 2, "WRITE": 2, "APPEND": 2,
+        "DELETE": 2, "RM": 2, "MKDIR": 2, "RMDIR": 2,
+        "CHMOD": 2, "HANDLE_WRITE": 2,
+        "READ": 1, "CAT": 1, "LS": 1, "CD": 1, "PWD": 1,
+        "STAT": 1, "STORAGE": 1, "OPEN": 1, "CLOSE": 1,
+        "HANDLE_READ": 1,
+    }
+    assert FileManager.COMMAND_LATENCIES == expected
+
+
+def test_every_supported_command_reports_its_configured_latency_on_success():
+    fs = FileManager()
+    expected = [
+        ("MKDIR /latency-dir", 2),
+        ("MKFILE /latency-dir/file.txt", 2),
+        ('WRITE /latency-dir/file.txt "hello"', 2),
+        ('APPEND /latency-dir/file.txt "!"', 2),
+        ("READ /latency-dir/file.txt", 1),
+        ("CAT /latency-dir/file.txt", 1),
+        ("LS /latency-dir", 1),
+        ("CD /latency-dir", 1),
+        ("PWD", 1),
+        ("CD /", 1),
+        ("STAT /latency-dir/file.txt", 1),
+        ("STORAGE", 1),
+    ]
+    for command, cost in expected:
+        result = fs.execute_command(command)
+        assert not (isinstance(result, str) and result.startswith("Error:")), command
+        assert fs.last_command_latency == cost, command
+
+    handle = fs.execute_command("OPEN /latency-dir/file.txt r")
+    assert fs.last_command_latency == 1
+    assert fs.execute_command(f"HANDLE_READ {handle}") == "hello!"
+    assert fs.last_command_latency == 1
+    assert fs.execute_command(f"CLOSE {handle}") is None
+    assert fs.last_command_latency == 1
+
+    handle = fs.execute_command("OPEN /latency-dir/file.txt r+")
+    assert fs.last_command_latency == 1
+    assert fs.execute_command(f'HANDLE_WRITE {handle} "done"') == ""
+    assert fs.last_command_latency == 2
+    assert fs.execute_command(f"CLOSE {handle}") is None
+    assert fs.last_command_latency == 1
+
+    final_commands = [
+        "CHMOD /latency-dir/file.txt rwx",
+        "DELETE /latency-dir/file.txt",
+        "RMDIR /latency-dir",
+    ]
+    for command in final_commands:
+        assert fs.execute_command(command) is None
+        assert fs.last_command_latency == 2, command
+
+
+def test_malformed_unknown_and_denied_commands_report_zero_latency():
+    fs = FileManager()
+    assert fs.execute_command("MKFILE").startswith("Error:")
+    assert fs.last_command_latency == 0
+    assert fs.execute_command("MKFILE /notes.txt extra").startswith("Error:")
+    assert fs.last_command_latency == 0
+    assert fs.execute_command("NOT_A_COMMAND /notes.txt").startswith("Error:")
+    assert fs.last_command_latency == 0
+
+    # A syntactically valid command that cannot resolve its parent is rejected
+    # before authorization and therefore does not incur service cost.
+    assert fs.execute_command("MKFILE /missing/notes.txt").startswith("Error:")
+    assert fs.last_command_latency == 0
+
+    denied = FileManager(authorizer=DenyAction("create"))
+    denied_result = denied.execute_command(
+        "MKFILE /blocked.txt", user="guest"
+    )
+    assert denied_result.startswith("Error:")
+    assert denied.last_command_latency == 0
+
+
+def test_authorized_backend_conflict_retains_operation_latency():
+    fs = FileManager()
+    assert fs.execute_command("MKFILE /already.txt") is None
+    assert fs.last_command_latency == 2
+
+    # Syntax and authorization succeeded; the backend then rejected the
+    # duplicate path. The request still incurred the modeled service cost.
+    assert fs.execute_command("MKFILE /already.txt").startswith("Error:")
+    assert fs.last_command_latency == 2
+
+
+def test_non_authorizing_commands_charge_latency_only_after_success():
+    fs = FileManager()
+    assert fs.execute_command("PWD") == "/"
+    assert fs.last_command_latency == 1
+    assert fs.execute_command("CLOSE 999").startswith("Error:")
+    assert fs.last_command_latency == 0

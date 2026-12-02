@@ -85,11 +85,17 @@ class FileManager:
     with :meth:`set_simulation_time`.
     """
 
-    # Deterministic simulated service costs, expressed in simulation time units.
+    # Deterministic reported service costs, expressed in simulation time units.
+    # Every command implemented by execute_command has an explicit entry.
     COMMAND_LATENCIES = {
-        "CREATE": 2, "MKFILE": 2,
-        "READ": 1, "CAT": 1,
-        "DELETE": 2, "RM": 2,
+        # Mutating operations.
+        "CREATE": 2, "MKFILE": 2, "WRITE": 2, "APPEND": 2,
+        "DELETE": 2, "RM": 2, "MKDIR": 2, "RMDIR": 2,
+        "CHMOD": 2, "HANDLE_WRITE": 2,
+        # Lookup, read, navigation, and handle-management operations.
+        "READ": 1, "CAT": 1, "LS": 1, "CD": 1, "PWD": 1,
+        "STAT": 1, "STORAGE": 1, "OPEN": 1, "CLOSE": 1,
+        "HANDLE_READ": 1,
     }
     _SIMULATION_EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
@@ -97,6 +103,8 @@ class FileManager:
         self.authorizer = authorizer if authorizer is not None else AllowAllAuthorizer()
         self._simulation_time = 0.0
         self.last_command_latency = 0
+        self._command_latency_candidate = 0
+        self._command_execution_active = False
         now = self._now()
         self._root = _Node(
             name="", is_directory=True, parent=None,
@@ -114,6 +122,11 @@ class FileManager:
                 or not math.isfinite(timestamp) or timestamp < 0):
             raise ValueError("simulation time must be a non-negative number")
         self._simulation_time = max(self._simulation_time, float(timestamp))
+
+    @property
+    def simulation_time(self) -> float:
+        """Return the monotonic filesystem metadata clock in simulation units."""
+        return self._simulation_time
 
     def _now(self) -> datetime:
         """Return a UTC datetime corresponding to the current simulation time."""
@@ -144,6 +157,11 @@ class FileManager:
             raise AuthorizationError(
                 f"User is not authorized to {action} {path!r}"
             )
+        # Charge a command only after the policy authorizes the target. A later
+        # backend conflict (for example, an existing path) still represents a
+        # service attempt and retains this cost; authorization failures do not.
+        if self._command_execution_active:
+            self.last_command_latency = self._command_latency_candidate
 
     def _resolve(
         self, path: str, process_id: str | None = None
@@ -452,6 +470,8 @@ class FileManager:
         """Execute file-system commands and return user-friendly error messages."""
         self._last_command_failed = False
         self.last_command_latency = 0
+        self._command_latency_candidate = 0
+        self._command_execution_active = True
         try:
             if not isinstance(command, str) or not command.strip():
                 raise ValueError("Command must be a non-empty string.")
@@ -463,7 +483,7 @@ class FileManager:
 
             operation = parts[0].upper()
             args = parts[1:]
-            self.last_command_latency = self.COMMAND_LATENCIES.get(operation, 0)
+            self._command_latency_candidate = self.COMMAND_LATENCIES.get(operation, 0)
 
             if operation in {"WRITE", "APPEND"}:
                 if len(args) < 2:
@@ -473,7 +493,9 @@ class FileManager:
                 return ""
 
             if operation == "STORAGE" and not args:
-                return self.storage_used()
+                result = self.storage_used()
+                self.last_command_latency = self._command_latency_candidate
+                return result
 
             if operation == "CHMOD" and len(args) == 2:
                 self.set_permissions(args[0], args[1], user=user, process_id=process_id)
@@ -484,13 +506,18 @@ class FileManager:
                                       user=user, process_id=process_id)
 
             if operation == "CLOSE" and len(args) == 1:
-                return self.close_file(int(args[0]))
+                result = self.close_file(int(args[0]))
+                self.last_command_latency = self._command_latency_candidate
+                return result
 
             if operation == "HANDLE_READ" and len(args) == 1:
-                return self.read_open_file(int(args[0]))
+                result = self.read_open_file(int(args[0]))
+                self.last_command_latency = self._command_latency_candidate
+                return result
 
             if operation == "HANDLE_WRITE" and len(args) >= 2:
-                self.write_open_file(int(args[0]), " ".join(args[1:]))
+                result = self.write_open_file(int(args[0]), " ".join(args[1:]))
+                self.last_command_latency = self._command_latency_candidate
                 return ""
 
             if operation in {"CREATE", "MKFILE"} and len(args) == 1:
@@ -517,7 +544,9 @@ class FileManager:
                 return self.change_directory(args[0], user=user, process_id=process_id)
 
             if operation == "PWD" and not args:
-                return self.present_working_directory(process_id=process_id)
+                result = self.present_working_directory(process_id=process_id)
+                self.last_command_latency = self._command_latency_candidate
+                return result
 
             if operation == "STAT" and len(args) == 1:
                 return self.get_metadata(args[0], user=user, process_id=process_id)
@@ -528,6 +557,7 @@ class FileManager:
 
         except FileNotFoundError as error:
             self._last_command_failed = True
+            self.last_command_latency = 0
             return f"Error: File or directory not found: {error}"
 
         except FileAlreadyExistsError as error:
@@ -548,6 +578,7 @@ class FileManager:
 
         except AuthorizationError:
             self._last_command_failed = True
+            self.last_command_latency = 0
             return "Error: You are not authorized to perform this operation."
 
         except FileSystemError as error:
@@ -556,7 +587,11 @@ class FileManager:
 
         except ValueError as error:
             self._last_command_failed = True
+            self.last_command_latency = 0
             return f"Error: Invalid command: {error}"
+        finally:
+            self._command_execution_active = False
+            self._command_latency_candidate = 0
 
 
 
