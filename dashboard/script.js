@@ -557,7 +557,7 @@ function inputChanged(invalidateImport = true) {
     if (invalidateImport !== false) invalidateWorkloadImports();
     clearDeviceResults();
     clearNetworkResults();
-    clearManagerTestMode();
+    clearManagerTestResults();
     started = false;
     savedInput = "";
     resultsJson = "";
@@ -688,7 +688,6 @@ function showResults(result, phase = "In progress") {
     const deviceWork = result.device_controls_pending > 0 ||
         Object.values(result.devices || {}).some(d => d.active_operation || d.queue.length);
     const finished = total > 0 && completed === total && !deviceWork && !networkPendingWork(result);
-    renderManagerTestResult(result, finished);
     document.getElementById("step-button").disabled = finished;
 
     renderRunSummary(result, completed);
@@ -777,26 +776,21 @@ async function startSimulation() {
         document.querySelector('#file-request-form [aria-invalid="true"]')?.focus();
         return false;
     }
-    if (activeManagerTest && managerTestFinished) {
-        // Every completed scenario retry starts with a new engine/file system.
-        started = false;
-        savedInput = "";
-        clearManagerTestVerdict();
-    }
     const input = collectSimulationInput();
     const text = JSON.stringify(input);
     lockWorkloadEditing();
 
-    if (!started || savedInput !== text) {
-        const result = await sendRequest("start", input);
-        started = true;
-        savedInput = text;
-        showResults(result);
-    }
+    if (!started || savedInput !== text) await startWorkload(input);
 
     return true;
 }
 
+async function startWorkload(input) {
+    const result = await sendRequest("start", input);
+    started = true;
+    savedInput = JSON.stringify(input);
+    showResults(result);
+}
 
 // Run one step.
 async function stepSimulation() {
@@ -887,11 +881,7 @@ async function resetSimulation() {
     try {
         if (started) {
             showResults(await sendRequest("reset"), "Reset");
-            if (activeManagerTest) {
-                // Reset still preserves files; the next scenario attempt is fresh.
-                started = false;
-                savedInput = "";
-            }
+            clearManagerTestResults();
         } else {
             setSimulationStatus("Simulation not started.");
         }

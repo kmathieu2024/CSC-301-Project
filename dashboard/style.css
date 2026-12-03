@@ -614,10 +614,18 @@ input[aria-invalid="true"] {
 }
 
 
-.manager-test-controls { margin-bottom: 24px; }
-.manager-test-controls .primary { margin-top: 0; }
-.manager-test-controls .test-pass { color: #166534; font-weight: bold; }
-.manager-test-controls .test-fail { color: #b42318; font-weight: bold; }
+.test-results { margin-top: 24px; }
+#test-outcome-bar:not([hidden]) {
+    display: flex;
+    height: 12px;
+    border-radius: 6px;
+    overflow: hidden;
+}
+#test-outcome-bar .test-pass { background: #166534; }
+#test-outcome-bar .test-fail { background: #b42318; }
+#test-outcome-bar .test-pending { background: #656187; }
+.test-results td.test-pass { color: #166534; font-weight: bold; }
+.test-results td.test-fail { color: #b42318; font-weight: bold; }
 
 /* Device workspace uses existing cards, tables, controls, and state badges. */
 #device .card + .card { margin-top: 24px; }
