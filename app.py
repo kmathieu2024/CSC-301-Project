@@ -395,6 +395,21 @@ def execute_parallel_manager_requests(tasks):
     return build_simulation_candidate(workload)
 
 
+@app.route("/api/parallel/demo", methods=["GET"])
+def load_parallel_demo():
+    import json
+    from pathlib import Path
+
+    path = (
+        Path(__file__).resolve().parent
+        / "test_data"
+        / "milestone4"
+        / "parallel_integrated.json"
+    )
+
+    return jsonify(json.loads(path.read_text()))
+
+
 @app.route("/api/parallel/tasks", methods=["POST"])
 def run_parallel_tasks():
     try:

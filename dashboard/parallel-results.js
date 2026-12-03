@@ -123,7 +123,7 @@ function parallelOutputNotice(container) {
     notice.textContent =
         "Model: shared-clock multicore simulation. " +
         "Blocked tasks release their cores. Memory requests use FIFO service. " +
-        "Scheduling uses arrival order and task ID tie-breaking.";
+        "Scheduling uses priority, arrival time, and task ID tie-breaking.";
     container.appendChild(notice);
 }
 
@@ -140,6 +140,46 @@ function clearAdvancedParallelResults() {
         document.getElementById(id)?.replaceChildren();
     });
 }
+
+const parallelDemoButton = document.createElement("button");
+parallelDemoButton.type = "button";
+parallelDemoButton.id = "parallel-demo-load";
+parallelDemoButton.textContent = "Load Integrated Parallel Scenario";
+
+taskInput.before(parallelDemoButton);
+
+parallelDemoButton.addEventListener("click", async () => {
+    parallelDemoButton.disabled = true;
+    clearAdvancedParallelResults();
+
+    try {
+        const response = await fetch("/api/parallel/demo");
+        const data = await response.json();
+
+        if (!response.ok) {
+            throw new Error(data.error || "Unable to load scenario.");
+        }
+
+        taskInput.value = JSON.stringify(data, null, 4);
+
+        if (data.core_count) {
+            document.getElementById("parallel-core-count").value =
+                data.core_count;
+        }
+
+        if (data.policy) {
+            document.getElementById("parallel-policy").value =
+                data.policy;
+        }
+
+        taskStatus.textContent =
+            "Integrated scenario loaded. Click Run to simulate.";
+    } catch (error) {
+        taskStatus.textContent = `Error: ${error.message}`;
+    } finally {
+        parallelDemoButton.disabled = false;
+    }
+});
 
 taskRun.addEventListener("click", async () => {
     clearAdvancedParallelResults();

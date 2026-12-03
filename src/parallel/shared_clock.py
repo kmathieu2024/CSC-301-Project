@@ -227,7 +227,14 @@ def run_shared_clock(sim, engine, ProcessState):
                 if core in running:
                     continue
 
-                for task in ordered:
+                for task in sorted(
+                    ordered,
+                    key=lambda t: (
+                        t.priority,
+                        t.arrival_time,
+                        t.task_id,
+                    ),
+                ):
                     pid = task.task_id
                     process = processes[pid]
 
