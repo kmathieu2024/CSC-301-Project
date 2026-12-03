@@ -341,6 +341,32 @@ def compare_parallel():
         return jsonify({"error": str(error), "code": "invalid_parallel_workload"}), 400
 
 
+def execute_parallel_manager_requests(task):
+    """Run task-level manager requests through the existing OS engine."""
+    config = task.manager_requests
+
+    workload = {key: value for key, value in config.items() if key != "process"}
+
+    workload["algorithm"] = "FCFS"
+    workload.setdefault("configuration", {})
+
+    process = dict(config.get("process", {}))
+    process.update({"pid": task.task_id, "arrival_time": 0, "burst_time": 1})
+
+    workload["processes"] = [process]
+
+    candidate = build_simulation_candidate(workload)
+    result = candidate.run()
+
+    return {
+        "latency": max(0, candidate.current_time - 1),
+        "file_tree": result.get("file_tree"),
+        "security_events": result.get("security_events", []),
+        "device_outcomes": result.get("device_outcomes", {}),
+        "network_outcomes": result.get("network_outcomes", {}),
+    }
+
+
 @app.route("/api/parallel/tasks", methods=["POST"])
 def run_parallel_tasks():
     try:
@@ -366,13 +392,15 @@ def run_parallel_tasks():
                 else:
                     raise ValueError("Invalid resource type")
 
-            return TaskParallelSimulator(
+            simulation = TaskParallelSimulator(
                 tasks,
                 core_count=cores,
                 policy=policy,
                 resources=resources,
                 overhead_enabled=True,
-            ).run()
+            )
+            simulation.manager_handler = execute_parallel_manager_requests
+            return simulation.run()
 
         result = run_simulation(core_count)
         baseline = run_simulation(1)

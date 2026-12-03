@@ -12,6 +12,7 @@ class ParallelTask:
     priority: int = 1
     required_resource: str | None = None
     memory_address: int | None = None
+    manager_requests: dict = field(default_factory=dict)
 
     # Runtime information
     state: ProcessState = field(default=ProcessState.NEW, init=False)

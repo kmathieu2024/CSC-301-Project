@@ -30,27 +30,31 @@ def race_condition_demo():
 
 
 def deadlock_demo():
-    """Demonstrate circular waiting between two processes."""
+    first = SimulatedMutex("R1")
+    second = SimulatedMutex("R2")
 
-    resources = {"R1": "P1", "R2": "P2"}
+    first.acquire("P1")
+    second.acquire("P2")
 
-    waiting = {"P1": "R2", "P2": "R1"}
+    second.acquire("P1")
+    first.acquire("P2")
 
-    # P1 holds R1 and waits for R2.
-    # P2 holds R2 and waits for R1.
-    deadlock_detected = (
-        resources[waiting["P1"]] == "P2" and resources[waiting["P2"]] == "P1"
-    )
+    cycle = detect_deadlock([first, second])
 
-    # Resolve the deadlock by releasing P2's resource.
-    if deadlock_detected:
-        resources["R2"] = None
-        waiting["P1"] = None
+    involved_resources = [
+        resource.name
+        for resource in (first, second)
+        if resource.owner in cycle and any(task in cycle for task in resource.waiting)
+    ]
+
+    if cycle:
+        second.release("P2")
 
     return {
-        "deadlock_detected": deadlock_detected,
-        "initial_cycle": ["P1", "P2", "P1"],
-        "resolved": resources["R2"] is None,
+        "deadlock_detected": bool(cycle),
+        "initial_cycle": cycle,
+        "resources": involved_resources,
+        "resolved": not bool(detect_deadlock([first, second])),
     }
 
 

@@ -117,6 +117,7 @@ class TaskParallelSimulator:
         self.core_count = core_count
         self.policy = policy
         self.overhead_enabled = overhead_enabled
+        self.manager_handler = None
         self.resources = dict(resources or {})
 
         for task in self.tasks:
@@ -175,6 +176,7 @@ class TaskParallelSimulator:
         sync_events = []
         overhead_events = []
         memory_events = []
+        manager_events = []
         memory = MemoryManager(frame_count=2, page_size=4, fault_latency=1)
         total_overhead = 0
         memory_contention_time = 0
@@ -348,6 +350,14 @@ class TaskParallelSimulator:
                         }
                     )
 
+                if self.manager_handler and task.manager_requests:
+                    manager_result = self.manager_handler(task)
+                    overhead += manager_result["latency"]
+
+                    manager_events.append(
+                        {"task_id": task.task_id, "time": now, **manager_result}
+                    )
+
                 total_overhead += overhead
                 memory_contention_time += contention_cost
 
@@ -401,6 +411,23 @@ class TaskParallelSimulator:
             "sync_events": sync_events,
             "overhead_events": overhead_events,
             "memory_events": memory_events,
+            "manager_events": manager_events,
+            "task_states": [
+                {
+                    "task_id": task.task_id,
+                    "parent_job_id": task.parent_job_id,
+                    "priority": task.priority,
+                    "state": task.state.value,
+                    "assigned_core": task.assigned_core,
+                    "start_time": task.start_time,
+                    "completion_time": task.completion_time,
+                    "dependencies": task.dependencies,
+                }
+                for task in self.tasks
+            ],
+            "resource_states": {
+                name: dict(vars(resource)) for name, resource in self.resources.items()
+            },
             "memory_metrics": memory.metrics(),
             "total_overhead": total_overhead,
             "memory_contention_time": memory_contention_time,

@@ -159,6 +159,37 @@ taskRun.addEventListener("click", async () => {
 
         const metrics = document.getElementById("parallel-task-metrics");
 
+        for (const task of result.task_states || []) {
+            const row = document.createElement("p");
+            row.textContent =
+                `${task.task_id} | Core ${task.assigned_core} | ` +
+                `${task.state} | Completed: ${task.completion_time}`;
+            metrics.appendChild(row);
+        }
+
+        for (const [name, state] of Object.entries(
+            result.resource_states || {}
+        )) {
+            const row = document.createElement("p");
+            row.textContent =
+                `Resource ${name}: ${JSON.stringify(state)}`;
+            metrics.appendChild(row);
+        }
+
+
+        for (const event of result.manager_events || []) {
+            const details = document.createElement("pre");
+
+            details.style.whiteSpace = "pre-wrap";
+
+            details.textContent =
+                `Manager Results: ${event.task_id}\n` +
+                JSON.stringify(event, null, 2);
+
+            metrics.appendChild(details);
+        }
+
+
         if (result.memory_metrics) {
             const memorySummary = document.createElement("p");
 
@@ -302,6 +333,50 @@ workload.tasks.forEach(task => {
             `Cycle: ${result.deadlock.initial_cycle.join(" → ")}`,
             `Resolved: ${result.deadlock.resolved}`
         ]);
+
+        
+        const advancedComparisons = await Promise.all(
+            [1, 2, 4].map(async cores => {
+                const response = await fetch("/api/parallel/tasks", {
+                    method: "POST",
+                    headers: {"Content-Type": "application/json"},
+                    body: JSON.stringify({
+                        ...workload,
+                        core_count: cores
+                    })
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.error);
+                }
+
+                return data;
+            })
+        );
+
+        const comparisonTitle = document.createElement("h3");
+        comparisonTitle.textContent = "Advanced Multicore Comparison";
+        metrics.appendChild(comparisonTitle);
+
+        for (const comparison of advancedComparisons) {
+            parallelBar(
+                metrics,
+                `${comparison.core_count} Core Speedup`,
+                comparison.speedup,
+                Math.max(4, ...advancedComparisons.map(r => r.speedup)),
+                "x"
+            );
+
+            parallelBar(
+                metrics,
+                `${comparison.core_count} Core Efficiency`,
+                comparison.efficiency,
+                Math.max(100, ...advancedComparisons.map(r => r.efficiency)),
+                "%"
+            );
+        }
 
         taskStatus.textContent = "Simulation completed successfully.";
 
