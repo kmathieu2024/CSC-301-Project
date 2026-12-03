@@ -97,6 +97,8 @@ parallel computing suites together:
 python -m pytest tests/ test_parallel.py -v
 ```
 
+### Manager-specific test commands
+
 Run these commands separately to verify each manager. Process includes
 the scheduling engine's timing and blocking checks. Memory includes both
 direct manager and engine tests.
@@ -829,6 +831,12 @@ missing-file error is an expected passing check.
 
 Reset and accepted workload changes clear the verdict. Normal Reset preserves
 files, while each new Testing Center attempt starts with a fresh file system.
+
+**Manager Unit Suites** runs the six [manager-specific pytest selections](#manager-specific-test-commands)
+from the dashboard. It uses the Flask server’s Python environment, runs one
+suite at a time with a 45-second limit, and leaves the active simulation and
+its exports intact. The suite report displays pytest counts and available
+diagnostics. Expected failures and unexpected passes have separate counts.
 
 ### Parallel computing
 

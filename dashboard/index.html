@@ -979,7 +979,7 @@
 
         <div id="testing" class="page">
             <h1>Testing Center</h1>
-            <p id="test-workload-note">Running a test replaces the active workload and its previous results.</p>
+            <p id="test-workload-note">Simulation preset tests replace the active workload and its previous results.</p>
             <div class="cards">
                 <section class="card">
                     <h2 id="memory-test-title">Memory</h2>
@@ -1021,6 +1021,33 @@
                     </table>
                 </div>
             </section>
+            <section class="card test-results">
+                <h2>Manager Unit Suites</h2>
+                <p>Run the existing pytest suites without changing the active simulation.</p>
+                <form id="manager-suite-form" class="control-buttons">
+                    <label for="manager-suite-select">Manager</label>
+                    <select id="manager-suite-select">
+                        <option value="process">Process</option>
+                        <option value="memory">Memory</option>
+                        <option value="file">File</option>
+                        <option value="security">Security</option>
+                        <option value="device">Device</option>
+                        <option value="network">Network</option>
+                    </select>
+                    <button type="submit" id="manager-suite-run">Run Suite</button>
+                </form>
+                <p id="manager-suite-status" role="status">Choose a manager suite to begin.</p>
+                <p id="manager-suite-error" class="field-error" role="alert"></p>
+                <p id="manager-suite-counts" hidden></p>
+                <div id="manager-suite-diagnostics" class="table-container" hidden>
+                    <table class="process-table">
+                        <caption>Pytest diagnostics, including available assertion comparisons</caption>
+                        <thead><tr><th scope="col">Test</th><th scope="col">Status</th><th scope="col">Diagnostic</th></tr></thead>
+                        <tbody id="manager-suite-diagnostic-body"></tbody>
+                    </table>
+                </div>
+                <pre id="manager-suite-output" hidden></pre>
+            </section>
         </div>
 
         <div id="results" class="page">
@@ -1050,6 +1077,7 @@
     <script src="script.js"></script>
     <script src="manager-exports.js"></script>
     <script src="manager-tests.js"></script>
+    <script src="manager-suites.js"></script>
     <script src="scenario-builder.js"></script>
     <script src="memory-input.js"></script>
     <script src="file-input.js"></script>

@@ -8,6 +8,7 @@ from flask import Flask, Response, request, jsonify, send_from_directory
 from src.core.process import Process
 from src.parallel.parallel import compare_core_counts
 from src.core.simulation import SimulationEngine, SimulationExecutionError
+from src.manager_suites import SUITES, SUITE_LOCK, run_manager_suite, suite_error
 from src.managers.memory.memory_manager import MemoryManager
 from src.managers.device import DeviceManager
 from src.managers.device.json_inputs import (
@@ -111,6 +112,27 @@ def _execution_failure(error: SimulationExecutionError) -> tuple[Response, int]:
 @app.route("/")
 def dashboard():
     return send_from_directory("dashboard", "index.html")
+
+
+@app.post("/api/testing/manager-suite")
+def manager_suite():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or set(data) != {"manager"}:
+        return jsonify(suite_error("invalid_request", "Provide only a manager ID.")), 400
+    manager = data["manager"]
+    if not isinstance(manager, str) or manager not in SUITES:
+        return jsonify(suite_error("unknown_manager", "Choose a supported manager suite.")), 400
+    if not SUITE_LOCK.acquire(blocking=False):
+        return jsonify(suite_error("busy", "A manager suite is already running. Try again after it finishes.")), 409
+    try:
+        try:
+            result = run_manager_suite(manager)
+        except (OSError, ValueError):
+            app.logger.exception("Could not run the %s manager suite", manager)
+            result = suite_error("runner_error", "The server could not run or read the pytest suite report.")
+        return jsonify(manager=manager, **result)
+    finally:
+        SUITE_LOCK.release()
 
 
 @app.route("/<path:filename>")

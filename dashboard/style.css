@@ -511,7 +511,8 @@ input[aria-invalid="true"] {
 }
 
 #algorithm,
-#memory .process-fields select {
+#memory .process-fields select,
+#manager-suite-select {
     width: 100%;
     padding: 10px;
     border: 1px solid #b8bdcc;
@@ -572,14 +573,16 @@ input[aria-invalid="true"] {
 
 #memory button:focus-visible,
 #memory input:focus-visible,
-#memory select:focus-visible {
+#memory select:focus-visible,
+#manager-suite-select:focus-visible {
     outline: 3px solid #6c55f7;
     outline-offset: 3px;
 }
 
 #memory button:disabled,
 #memory input:disabled,
-#memory select:disabled {
+#memory select:disabled,
+#manager-suite-select:disabled {
     background: #e5e7eb;
     color: #555;
     cursor: not-allowed;
@@ -626,6 +629,13 @@ input[aria-invalid="true"] {
 #test-outcome-bar .test-pending { background: #656187; }
 .test-results td.test-pass { color: #166534; font-weight: bold; }
 .test-results td.test-fail { color: #b42318; font-weight: bold; }
+#manager-suite-form { align-items: center; }
+#manager-suite-form label { font-weight: bold; }
+#manager-suite-select { max-width: 240px; }
+#manager-suite-diagnostics td, #manager-suite-output {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
 
 /* Device workspace uses existing cards, tables, controls, and state badges. */
 #device .card + .card { margin-top: 24px; }
