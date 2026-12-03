@@ -405,7 +405,7 @@ async function loadWorkload(data, generation = ++workloadImportGeneration) {
     renderProcessTable();
     // This validated import still owns its generation through caller feedback.
     inputChanged(false);
-
+    showLoadedScenario(null);
 }
 
 processFileInput.addEventListener("change", async function () {
@@ -571,6 +571,7 @@ function inputChanged(invalidateImport = true) {
     document.getElementById("step-button").disabled = false;
     setSimulationError("");
     setSimulationStatus("Inputs changed. Run or Step to start a new simulation.");
+    if (invalidateImport !== false) updateScenarioModification();
 }
 
 let lockedWorkloadControls = [];
@@ -579,9 +580,9 @@ function lockWorkloadEditing() {
     lockedWorkloadControls = Array.from(document.querySelectorAll(
         "#process input, #process select, #process-form button, #process-table-body button, " +
         "#memory input, #memory select, #memory button, " +
-        "#device form input, #device form select, #device form button, #device-config-body button, #device-input-body button, #device-event-body button, #load-device-demo, " +
+        "#device form input, #device form select, #device form button, #device-config-body button, #device-input-body button, #device-event-body button, " +
         "#file-request-form input, #file-request-form textarea, #file-request-form select, #file-request-form button, #file-request-table-body button, " +
-        "#network form input, #network form select, #network form button, #network table button, #load-network-demo, " +
+        "#network form input, #network form select, #network form button, #network table button, " +
         "#security-config"
     )).filter(control => !control.closest("#memory-comparison"))
         .map(control => ({control, disabled: control.disabled}));
@@ -591,8 +592,6 @@ function lockWorkloadEditing() {
 function unlockWorkloadEditing() {
     for (const {control, disabled} of lockedWorkloadControls) control.disabled = disabled;
     lockedWorkloadControls = [];
-    document.getElementById("load-device-demo").disabled = busy || deviceDemoLoading;
-    document.getElementById("load-network-demo").disabled = busy || networkDemoLoading;
 }
 
 

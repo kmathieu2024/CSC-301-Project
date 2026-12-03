@@ -115,10 +115,17 @@ def dashboard():
 
 @app.route("/<path:filename>")
 def dashboard_files(filename):
-    if filename == "network-demo.json":
-        return send_from_directory("test_data/milestone4", "network_failure.json")
-    if filename == "device-demo.json":
-        return send_from_directory("test_data/milestone4", "devices.json")
+    scenarios = {
+        "network-demo.json": "milestone4/network_failure.json",
+        "device-demo.json": "milestone4/devices.json",
+        "six-manager-demo.json": "milestone4/six_manager_integration.json",
+        "network-jitter-demo.json": "milestone4/network_jitter.json",
+        "network-drop-demo.json": "milestone4/network_drop.json",
+        "parallel-demo.json": "milestone4/parallel_comparison_demo.json",
+        "memory-io-demo.json": "memory_io_workload.json",
+    }
+    if filename in scenarios:
+        return send_from_directory("test_data", scenarios[filename])
     return send_from_directory("dashboard", filename)
 
 

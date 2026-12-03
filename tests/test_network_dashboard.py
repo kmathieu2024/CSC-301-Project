@@ -195,11 +195,9 @@ def test_demo_uses_actual_results_and_reset_replays(
     page: Page, network_url: str,
 ) -> None:
     page.goto(network_url)
-    tab(page)
-    page.get_by_role(
-        "button", name="Load network failure demonstration", exact=True,
-    ).click()
-    expect(page.locator("#network-demo-status")).to_contain_text("Loaded")
+    page.get_by_role("button", name="Scenario Builder", exact=True).click()
+    page.locator("#load-network-scenario").click()
+    expect(page.locator("#scenario-load-status")).to_contain_text("Loaded")
     result = run(page)
     assert result["current_time"] == 3.5
     assert result["network_packets"]["packet-1"]["path"] == ["ac", "cb"]
@@ -239,7 +237,7 @@ def test_step_partial_metrics_and_mutation_lock(page: Page, network_url: str) ->
     page.wait_for_function("busy === true")
     assert page.locator("#network-node-id").is_disabled()
     assert page.locator("#network-event-save").is_disabled()
-    assert page.locator("#load-network-demo").is_disabled()
+    assert page.locator("#load-network-scenario").is_disabled()
     expect(page.locator("#simulation-status")).to_contain_text(
         "Completed", timeout=30000,
     )

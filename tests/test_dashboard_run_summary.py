@@ -145,9 +145,11 @@ def test_security_authentication_preserves_phase_time_and_downloads(page, dashbo
 
 def test_network_failure_summary_matches_both_downloads(page, dashboard_url):
     page.goto(dashboard_url)
-    tab(page, "Network Manager")
-    page.locator("#load-network-demo").click()
-    expect(page.locator("#network-demo-status")).to_contain_text("Loaded")
+    tab(page, "Scenario Builder")
+    page.locator("#load-network-scenario").click()
+    expect(page.locator("#scenario-load-status")).to_contain_text(
+        "Loaded Network failure and rerouting"
+    )
     run_to_completion(page)
     process_export = download(page, PROCESS_EXPORT, "simulation-results.json")
     tab(page, "Results")
