@@ -26,7 +26,7 @@ function renderDeviceResults(result) {
     const terminal = requests.filter(([,r]) => r.finish_time !== null);
     const costs = metrics?.requests || {};
     const totals = Object.values(metrics?.devices || {});
-    const total = key => totals.every(m => Number.isFinite(m[key]))
+    const total = key => totals.every(m => Number.isFinite(m?.[key]))
         ? totals.reduce((sum, m) => sum + m[key], 0) : null;
     const utilizationTotal = total("utilization");
     const completedTotal = total("completed");
@@ -55,7 +55,7 @@ function renderDeviceResults(result) {
         badge.textContent = cell.textContent; cell.replaceChildren(badge);
     }
     deviceTable("device-metrics-body", devices.map(([id]) => {
-        const m = metrics?.devices[id];
+        const m = metrics?.devices?.[id];
         if (!m) return [id, ...Array(12).fill("—")];
         const finished = requests.filter(([,r]) => r.spec.device_id === id && r.finish_time !== null);
         const turnaround = finished.length ? finished.reduce((sum,[key]) => sum + costs[key].turnaround_time, 0) / finished.length : null;
@@ -145,7 +145,7 @@ function renderDeviceHeadHistory(result) {
     }
     const disk = result.devices[select.value].config.disk;
     const last = points.at(-1);
-    const total = result.device_metrics.devices[select.value].head_movement;
+    const total = result.device_metrics?.devices?.[select.value]?.head_movement;
     status.textContent = `${select.value}: current committed cylinder ${last.cylinder}; total committed movement ${deviceFormat(total)} cylinders; snapshot time ${result.current_time}.`;
     const ns = "http://www.w3.org/2000/svg";
     const element = (tag, attributes = {}, text = null) => {

@@ -1,6 +1,6 @@
 // Manager exports use the same serialized snapshot as the existing JSON export.
 function displayedManagerEvents(manager) {
-    return resultsJson ? (JSON.parse(resultsJson).events || []).filter(event => event.manager === manager) : [];
+    return resultsJson ? snapshotEvents(JSON.parse(resultsJson)).filter(event => event.manager === manager) : [];
 }
 
 function updateManagerExportButtons() {
