@@ -774,8 +774,6 @@
             <p>Configure peripherals and synchronous I/O at process CPU-execution offsets.</p>
             <section class="card">
                 <h2>Device configuration</h2>
-                <button id="load-device-demo" class="primary" type="button">Load device demonstration</button>
-                <p id="device-demo-status" role="status"></p>
                 <form id="device-form" novalidate aria-describedby="device-config-error">
                     <div class="process-fields">
                         <div><label for="device-id">Device ID</label><input id="device-id" required></div>
@@ -863,8 +861,6 @@
             <p>Configure directed links and synchronous packet sends. All times use simulated units; full duplex needs two directed links.</p>
             <section class="card">
                 <h2>Network settings</h2>
-                <button id="load-network-demo" type="button" class="primary">Load network failure demonstration</button>
-                <p id="network-demo-status" role="status"></p>
                 <p>Combined imports apply their explicit Security policy after complete candidate validation. Imports that omit Security retain the editor's current policy.</p>
                 <form id="network-settings-form" novalidate aria-describedby="network-settings-error">
                     <label><input id="network-enabled" type="checkbox"> Enable networking</label>
@@ -983,7 +979,21 @@
 
         <div id="scenario" class="page">
             <h1>Scenario Builder</h1>
-            <p>Build a simulation scenario.</p>
+            <p>Load a built-in workload, then use Run or Step in Process Manager.</p>
+            <section class="card" aria-labelledby="scenario-selection-heading">
+                <h2 id="scenario-selection-heading">Loaded scenario</h2>
+                <p id="scenario-selection" tabindex="-1">No built-in scenario loaded.</p>
+                <p id="scenario-load-status" role="status"></p>
+                <p id="scenario-load-error" class="field-error" role="alert"></p>
+                <div id="scenario-actions" hidden>
+                    <div class="control-buttons">
+                        <button type="button" data-workspace="process">Open Simulation Controls</button>
+                        <button type="button" data-workspace="results">View Results</button>
+                        <div id="scenario-manager-actions" class="control-buttons"></div>
+                    </div>
+                </div>
+            </section>
+            <div id="scenario-library" class="cards"></div>
         </div>
 
         <div id="testing" class="page">
@@ -1007,6 +1017,7 @@
     <script src="script.js"></script>
     <script src="manager-exports.js"></script>
     <script src="manager-tests.js"></script>
+    <script src="scenario-builder.js"></script>
     <script src="memory-input.js"></script>
     <script src="file-input.js"></script>
     <script src="memory-comparison.js"></script>

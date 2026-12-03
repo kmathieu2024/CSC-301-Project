@@ -2,7 +2,6 @@
 const networkField = id => document.getElementById(id);
 const networkEditing = {node: null, link: null, request: null, event: null};
 const networkInvalidDrafts = new Set();
-let networkDemoLoading = false;
 const networkBase = () => networkClone(configuredNetwork || {
     enabled: false, nodes: [], links: [], events: [], hop_limit: 16
 });
@@ -111,7 +110,6 @@ function applyNetworkConfiguration(network) {
     networkField("network-settings-error").textContent = "";
     networkField("network-enabled").checked = network?.enabled || false;
     networkField("network-hop-limit").value = network?.hop_limit ?? 16;
-    networkField("network-demo-status").textContent = "";
     renderNetworkInputs();
 }
 
@@ -258,19 +256,5 @@ networkField("network-enabled").onchange = () => {
     if (!busy) networkField("network-settings-form").requestSubmit();
 };
 networkField("network-event-action").onchange = updateNetworkEventTarget;
-networkField("load-network-demo").onclick = async () => {
-    if (busy || networkDemoLoading) return;
-    networkDemoLoading = true; networkField("load-network-demo").disabled = true;
-    const generation = ++workloadImportGeneration;
-    try {
-        const response = await fetch("network-demo.json");
-        if (!response.ok) throw new Error("Could not load network demonstration.");
-        const data = parseInputJson(await response.text());
-        if (busy) throw new Error("Pause before replacing the workload.");
-        await loadWorkload(data, generation);
-        networkField("network-demo-status").textContent = "Loaded the network failure scenario. Use Process Manager Run or Step. Current Security settings are unchanged.";
-    } catch (error) { networkField("network-demo-status").textContent = error.message; }
-    finally { networkDemoLoading = false; networkField("load-network-demo").disabled = busy; }
-};
 renderNetworkInputs();
 clearNetworkResults();

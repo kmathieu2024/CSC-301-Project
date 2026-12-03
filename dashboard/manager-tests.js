@@ -14,8 +14,8 @@ function managerTestWorkload(manager) {
 }
 
 function updateManagerTestButtons() {
-    for (const manager of ["memory", "file"])
-        document.getElementById("load-" + manager + "-test").disabled = busy || running;
+    for (const button of document.querySelectorAll("#load-memory-test, #load-file-test, [data-scenario-load]"))
+        button.disabled = busy || running;
 }
 
 function clearManagerTestVerdict() {

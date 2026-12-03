@@ -244,12 +244,15 @@ def test_draft_change_invalidates_demo_before_its_file_finishes_loading(
         page.evaluate("window.demoIntercepted = true")
 
     page.route("**/network-demo.json", hold)
-    page.get_by_role("button", name="Load network failure demonstration").click()
+    page.get_by_role("button", name="Scenario Builder", exact=True).click()
+    page.locator("#load-network-scenario").click()
     page.wait_for_function("window.demoIntercepted === true")
+    tab(page)
     page.locator("#network-node-id").fill("newer-draft")
     before = state(page)
     routes[0].fulfill(json=workload())
-    expect(page.locator("#network-demo-status")).to_contain_text("superseded")
+    page.get_by_role("button", name="Scenario Builder", exact=True).click()
+    expect(page.locator("#scenario-load-error")).to_contain_text("superseded")
     assert state(page) == before
 
 

@@ -135,9 +135,10 @@ def test_import_run_reset_and_empty_states(page: Page, device_url: str) -> None:
 def test_demo_end_to_end_and_exports(page: Page, device_url: str) -> None:
     """Load the canonical 12-request demonstration and run through real controls."""
     page.goto(device_url)
-    tab(page)
-    page.locator("#load-device-demo").click()
-    expect(page.locator("#device-demo-status")).to_contain_text("12 requests")
+    page.get_by_role("button", name="Scenario Builder", exact=True).click()
+    page.locator("#load-device-scenario").click()
+    expect(page.locator("#scenario-load-status")).to_contain_text("Loaded Device scheduling and failure")
+    page.get_by_role("button", name="Open Device Manager", exact=True).click()
     expect(page.locator("#device-config-body tr")).to_have_count(3)
     expect(page.locator("#device-input-body tr")).to_have_count(12)
     run(page)
@@ -312,7 +313,7 @@ def test_busy_controls_and_accepted_changes_invalidate_results(
     page.wait_for_function("running === true")
     tab(page)
     expect(page.locator("#device-id")).to_be_disabled()
-    expect(page.locator("#load-device-demo")).to_be_disabled()
+    expect(page.locator("#load-device-scenario")).to_be_disabled()
     expect(page.locator("#device-request-target")).to_be_disabled()
     expect(page.locator("#device-event-time")).to_be_disabled()
     expect(page.locator("#device-event-action")).to_be_disabled()

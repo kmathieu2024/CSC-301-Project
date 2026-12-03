@@ -210,9 +210,9 @@ See docs/git_workflow.md for details.
 
 #### Reproduce the six-manager integration scenario
 
-1. Start Flask and open Process Manager. Use **Upload process file** to
-   select [six_manager_integration.json](test_data/milestone4/six_manager_integration.json).
-   Wait for validation to finish.
+1. Start Flask and open **Scenario Builder**. Select **Load Scenario** on
+   **Six-manager integration**, then **Open Simulation Controls**.
+   The library uses [six_manager_integration.json](test_data/milestone4/six_manager_integration.json).
 2. Select **Run**, wait for completion, and download the results.
 3. Check `current_time` for 6.0 and process P's `blocked_time` for 5.0.
    The shared `events` should contain all six manager names. The
@@ -1355,7 +1355,7 @@ Rejected imports preserve accepted inputs, results, and drafts.
 
 ### Deterministic demonstration and limitations
 
-Use **Load device demonstration** in Device Manager, or import
+In **Scenario Builder**, load **Device scheduling and failure**, or import
 [`test_data/milestone4/devices.json`](test_data/milestone4/devices.json).
 Its three devices and three processes submit 12 requests: 11 complete and one
 intentionally fails. Printer0 fails during active service at 1 and recovers at 2;
@@ -1795,8 +1795,8 @@ The existing full JSON results export includes Network results.
 
 ### Failure demonstration
 
-Load `test_data/milestone4/network_failure.json`, or select **Load network failure
-demonstration** in Network Manager, then Run from Process Manager. Expected
+In **Scenario Builder**, load **Network failure and rerouting**, or import
+`test_data/milestone4/network_failure.json`, then Run from Process Manager. Expected
 results and arithmetic are in
 [network_failure_expected.md](test_data/expected_results/network_failure_expected.md).
 With Security disabled or permitting both sends, AB fails at 0.5; the waiting
