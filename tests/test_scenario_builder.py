@@ -92,7 +92,7 @@ def test_library_entry_uses_existing_workload(page, dashboard_url, scenario, nam
     for actual, original in zip(candidate["processes"], expected["processes"]):
         assert {key: actual[key] for key in original} == original
     assert not page.evaluate("started")
-    assert page.evaluate("activeManagerTest") is None
+    expect(page.locator("#test-status")).to_have_text("Choose a test to begin.")
 
 
 def run_network_scenario(page, dashboard_url, scenario, name):

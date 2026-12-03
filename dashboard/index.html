@@ -297,20 +297,6 @@
 
 <div id="memory" class="page">
     <h1>Memory Manager</h1>
-    <section class="card manager-test-controls">
-        <h2>Memory Test Scenario</h2>
-        <div class="control-buttons">
-            <button id="load-memory-test" class="primary" type="button" aria-describedby="memory-test-note">Load Test Scenario</button>
-        </div>
-        <p id="memory-test-note">Replaces the current workload and clears previous results. Use Run or Step in Process Manager to execute it.</p>
-        <p id="memory-test-status" role="status"></p>
-        <div id="memory-test-results" class="table-container" hidden>
-            <table class="process-table" aria-label="Memory test checks">
-                <thead><tr><th scope="col">Check</th><th scope="col">Expected</th><th scope="col">Actual</th><th scope="col">Pass / Fail</th></tr></thead>
-                <tbody id="memory-test-body"></tbody>
-            </table>
-        </div>
-    </section>
     <section id="memory-comparison" class="card" tabindex="-1">
         <h2>FIFO vs. LRU Comparison</h2>
         <p>Compare the same virtual byte addresses with initially empty frames. These inputs and results are separate from the active simulation and its exports.</p>
@@ -556,20 +542,6 @@
 
 <div id="file" class="page">
     <h1>File Manager</h1>
-    <section class="card manager-test-controls">
-        <h2>File Test Scenario</h2>
-        <div class="control-buttons">
-            <button id="load-file-test" class="primary" type="button" aria-describedby="file-test-note">Load Test Scenario</button>
-        </div>
-        <p id="file-test-note">Replaces the current workload and clears previous results. Use Run or Step in Process Manager to execute it.</p>
-        <p id="file-test-status" role="status"></p>
-        <div id="file-test-results" class="table-container" hidden>
-            <table class="process-table" aria-label="File test checks">
-                <thead><tr><th scope="col">Check</th><th scope="col">Expected</th><th scope="col">Actual</th><th scope="col">Pass / Fail</th></tr></thead>
-                <tbody id="file-test-body"></tbody>
-            </table>
-        </div>
-    </section>
     <p>Explore the simulated file system and review file operations.</p>
 
     <section class="card">
@@ -1007,7 +979,75 @@
 
         <div id="testing" class="page">
             <h1>Testing Center</h1>
-            <p>Test simulation scenarios.</p>
+            <p id="test-workload-note">Simulation preset tests replace the active workload and its previous results.</p>
+            <div class="cards">
+                <section class="card">
+                    <h2 id="memory-test-title">Memory</h2>
+                    <p>Check FIFO page references, hits, faults, and evictions.</p>
+                    <div class="control-buttons">
+                        <button type="button" data-manager-test="memory" aria-labelledby="memory-test-run memory-test-title"
+                                aria-describedby="test-workload-note" id="memory-test-run">Run Test</button>
+                    </div>
+                </section>
+                <section class="card">
+                    <h2 id="file-test-title">File</h2>
+                    <p>Check file operations, including an expected missing-file error.</p>
+                    <div class="control-buttons">
+                        <button type="button" data-manager-test="file" aria-labelledby="file-test-run file-test-title"
+                                aria-describedby="test-workload-note" id="file-test-run">Run Test</button>
+                    </div>
+                </section>
+                <section class="card">
+                    <h2 id="integration-test-title">Six-manager Integration</h2>
+                    <p>Check timing and activity across all six managers.</p>
+                    <div class="control-buttons">
+                        <button type="button" data-manager-test="integration" aria-labelledby="integration-test-run integration-test-title"
+                                aria-describedby="test-workload-note" id="integration-test-run">Run Test</button>
+                    </div>
+                </section>
+            </div>
+            <section class="card test-results">
+                <h2 id="test-results-title">Test results</h2>
+                <p id="test-status" role="status">Choose a test to begin.</p>
+                <p id="test-error" class="field-error" role="alert"></p>
+                <div role="group" aria-label="Test outcomes">
+                    <div id="test-outcome-bar" aria-hidden="true" hidden></div>
+                    <p id="test-outcome-counts" hidden></p>
+                </div>
+                <div id="test-checks" class="table-container" hidden>
+                    <table class="process-table" aria-labelledby="test-results-title">
+                        <thead><tr><th scope="col">Check</th><th scope="col">Expected</th><th scope="col">Actual</th><th scope="col">Status</th></tr></thead>
+                        <tbody id="test-check-body"></tbody>
+                    </table>
+                </div>
+            </section>
+            <section class="card test-results">
+                <h2>Manager Unit Suites</h2>
+                <p>Run the existing pytest suites without changing the active simulation.</p>
+                <form id="manager-suite-form" class="control-buttons">
+                    <label for="manager-suite-select">Manager</label>
+                    <select id="manager-suite-select">
+                        <option value="process">Process</option>
+                        <option value="memory">Memory</option>
+                        <option value="file">File</option>
+                        <option value="security">Security</option>
+                        <option value="device">Device</option>
+                        <option value="network">Network</option>
+                    </select>
+                    <button type="submit" id="manager-suite-run">Run Suite</button>
+                </form>
+                <p id="manager-suite-status" role="status">Choose a manager suite to begin.</p>
+                <p id="manager-suite-error" class="field-error" role="alert"></p>
+                <p id="manager-suite-counts" hidden></p>
+                <div id="manager-suite-diagnostics" class="table-container" hidden>
+                    <table class="process-table">
+                        <caption>Pytest diagnostics, including available assertion comparisons</caption>
+                        <thead><tr><th scope="col">Test</th><th scope="col">Status</th><th scope="col">Diagnostic</th></tr></thead>
+                        <tbody id="manager-suite-diagnostic-body"></tbody>
+                    </table>
+                </div>
+                <pre id="manager-suite-output" hidden></pre>
+            </section>
         </div>
 
         <div id="results" class="page">
@@ -1037,6 +1077,7 @@
     <script src="script.js"></script>
     <script src="manager-exports.js"></script>
     <script src="manager-tests.js"></script>
+    <script src="manager-suites.js"></script>
     <script src="scenario-builder.js"></script>
     <script src="memory-input.js"></script>
     <script src="file-input.js"></script>

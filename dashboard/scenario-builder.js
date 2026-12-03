@@ -7,11 +7,12 @@ const scenarioLoadError = document.getElementById("scenario-load-error");
 let latestScenarioLoad = null;
 let loadedScenario = null;
 let scenarioBaseline = null;
+const sixManagerScenarioSource = "six-manager-demo.json";
 
 const builtInScenarios = [
     {id: "six-manager", name: "Six-manager integration",
         description: "Follow a process through a memory fault, file creation, device I/O and packet delivery under a Security policy.",
-        source: "six-manager-demo.json", managers: ["memory", "file", "security", "device", "network"]},
+        source: sixManagerScenarioSource, managers: ["memory", "file", "security", "device", "network"]},
     {id: "device", name: "Device scheduling and failure",
         description: "Compare device scheduling across three devices with 12 requests and a scheduled failure.",
         source: "device-demo.json", managers: ["device"]},
@@ -101,13 +102,8 @@ async function loadBuiltInScenario(scenario) {
     scenarioLoadError.textContent = "";
     try {
         let data;
-        if (scenario.source) {
-            const response = await fetch(scenario.source);
-            if (!response.ok) throw new Error(`The workload file could not be fetched (HTTP ${response.status}).`);
-            data = parseInputJson(await response.text());
-        } else {
-            data = scenario.workload();
-        }
+        if (scenario.source) data = await fetchScenarioWorkload(scenario.source);
+        else data = scenario.workload();
         // Library entries are complete workloads. Missing fixture settings use
         // the default context-switch cost and disabled Security policy.
         if (isObject(data)) {
@@ -127,6 +123,12 @@ async function loadBuiltInScenario(scenario) {
         scenarioLoadStatus.textContent = "";
         scenarioLoadError.textContent = `Could not load ${scenario.name}. ${error.message} Select Load Scenario to retry.`;
     }
+}
+
+async function fetchScenarioWorkload(source) {
+    const response = await fetch(source);
+    if (!response.ok) throw new Error(`The workload file could not be fetched (HTTP ${response.status}).`);
+    return parseInputJson(await response.text());
 }
 
 for (const scenario of builtInScenarios) {
