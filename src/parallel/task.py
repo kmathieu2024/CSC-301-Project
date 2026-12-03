@@ -51,6 +51,17 @@ class ParallelTask:
         if self.task_id in self.dependencies:
             raise ValueError("A task cannot depend on itself")
 
+        if self.memory_address is not None:
+            if type(self.memory_address) is not int or self.memory_address < 0:
+                raise ValueError("Memory address must be a nonnegative integer")
+
+        if not isinstance(self.manager_requests, dict):
+            raise ValueError("Manager requests must be an object")
+
+        if self.manager_requests:
+            if not isinstance(self.manager_requests.get("process", {}), dict):
+                raise ValueError("Manager process configuration must be an object")
+
         self.remaining_time = self.burst_time
 
     def reset(self):

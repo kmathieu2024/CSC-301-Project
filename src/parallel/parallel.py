@@ -159,284 +159,33 @@ class TaskParallelSimulator:
             visit(task_id)
 
     def run(self):
-        for task in self.tasks:
-            task.reset()
+        from src.parallel.shared_clock import run_shared_clock
+        from src.core.simulation import SimulationEngine
 
-        ordered = sorted(self.tasks, key=lambda task: (task.arrival_time, task.task_id))
+        engine = getattr(self, "shared_engine", None)
 
-        # Static partitioning assigns each task a fixed core.
-        owners = {
-            task.task_id: index % self.core_count for index, task in enumerate(ordered)
-        }
-
-        completed = set()
-        running = {}
-        timeline = []
-        core_busy = [0] * self.core_count
-        sync_events = []
-        overhead_events = []
-        memory_events = []
-        manager_events = []
-        memory = MemoryManager(frame_count=2, page_size=4, fault_latency=1)
-        total_overhead = 0
-        memory_contention_time = 0
-        blocked_tasks = set()
-        granted_resources = set()
-        now = 0
-
-        while len(completed) < len(self.tasks):
-
-            # Complete tasks finishing at this time.
-            for core, (task, end) in list(running.items()):
-                if end == now:
-                    task.state = ProcessState.TERMINATED
-                    task.remaining_time = 0
-                    task.completion_time = now
-                    resource_name = task.required_resource
-
-                    if resource_name is not None:
-                        next_task = self.resources[resource_name].release(task.task_id)
-
-                        sync_events.append(
-                            {
-                                "time": now,
-                                "task_id": task.task_id,
-                                "action": "release",
-                                "resource": resource_name,
-                            }
-                        )
-
-                        if next_task is not None:
-                            granted_resources.add((resource_name, next_task))
-                    completed.add(task.task_id)
-                    del running[core]
-
-            # Update waiting and ready task states.
-            for task in ordered:
-                if task.start_time is not None:
-                    continue
-
-                if task.arrival_time > now:
-                    task.state = ProcessState.NEW
-                elif all(dependency in completed for dependency in task.dependencies):
-                    task.state = ProcessState.READY
-                else:
-                    task.state = ProcessState.WAITING
-
-            # Assign ready tasks to available cores.
-            for core in range(self.core_count):
-                if core in running:
-                    continue
-
-                ready = [
-                    candidate
-                    for candidate in ordered
-                    if candidate.state == ProcessState.READY
-                    and (self.policy == "global" or owners[candidate.task_id] == core)
-                ]
-
-                task = None
-
-                for candidate in ready:
-                    resource_name = candidate.required_resource
-
-                    if resource_name is not None:
-                        grant = (resource_name, candidate.task_id)
-
-                        if grant in granted_resources:
-                            granted_resources.remove(grant)
-                            acquired = True
-                        else:
-                            acquired = self.resources[resource_name].acquire(
-                                candidate.task_id
-                            )
-
-                        if not acquired:
-                            candidate.state = ProcessState.WAITING
-
-                            if candidate.task_id not in blocked_tasks:
-                                blocked_tasks.add(candidate.task_id)
-                                sync_events.append(
-                                    {
-                                        "time": now,
-                                        "task_id": candidate.task_id,
-                                        "action": "blocked",
-                                        "resource": resource_name,
-                                    }
-                                )
-
-                            continue
-
-                        if candidate.task_id in blocked_tasks:
-                            blocked_tasks.remove(candidate.task_id)
-
-                            sync_events.append(
-                                {
-                                    "time": now,
-                                    "task_id": candidate.task_id,
-                                    "action": "woken",
-                                    "resource": resource_name,
-                                }
-                            )
-
-                        sync_events.append(
-                            {
-                                "time": now,
-                                "task_id": candidate.task_id,
-                                "action": "acquire",
-                                "resource": resource_name,
-                            }
-                        )
-
-                    task = candidate
-                    break
-
-                if task is None:
-                    continue
-
-                creation_cost = 1
-                scheduling_cost = 1
-
-                synchronization_cost = 2 if task.required_resource else 0
-
-                communication_cost = len(task.dependencies)
-
-                contention_cost = sum(
-                    1
-                    for active_task, _ in running.values()
-                    if task.required_resource is not None
-                    and active_task.required_resource == task.required_resource
+        if engine is None:
+            processes = [
+                Process(
+                    task.task_id,
+                    task.arrival_time,
+                    task.burst_time,
+                    memory_references=(
+                        {0: task.memory_address}
+                        if task.memory_address is not None
+                        else {}
+                    ),
                 )
+                for task in self.tasks
+            ]
 
-                overhead = (
-                    creation_cost
-                    + scheduling_cost
-                    + synchronization_cost
-                    + communication_cost
-                    + contention_cost
-                )
-
-                if not self.overhead_enabled:
-                    creation_cost = 0
-                    scheduling_cost = 0
-                    synchronization_cost = 0
-                    communication_cost = 0
-                    contention_cost = 0
-                    overhead = 0
-
-                if task.memory_address is not None:
-                    process = Process(task.task_id, task.arrival_time, task.burst_time)
-
-                    translation = memory.reference(process, task.memory_address)
-
-                    bus_wait = sum(
-                        1
-                        for active, _ in running.values()
-                        if active.memory_address is not None
-                    )
-
-                    overhead += translation.latency + bus_wait
-                    contention_cost += bus_wait
-
-                    memory_events.append(
-                        {
-                            "time": now,
-                            "task_id": task.task_id,
-                            "address": task.memory_address,
-                            "page_fault": translation.fault,
-                            "frame": translation.frame,
-                            "contention": bus_wait,
-                            "fault_latency": translation.latency,
-                        }
-                    )
-
-                if self.manager_handler and task.manager_requests:
-                    manager_result = self.manager_handler(task)
-                    overhead += manager_result["latency"]
-
-                    manager_events.append(
-                        {"task_id": task.task_id, "time": now, **manager_result}
-                    )
-
-                total_overhead += overhead
-                memory_contention_time += contention_cost
-
-                overhead_events.append(
-                    {
-                        "task_id": task.task_id,
-                        "core_id": core,
-                        "creation": creation_cost,
-                        "scheduling": scheduling_cost,
-                        "synchronization": synchronization_cost,
-                        "communication": communication_cost,
-                        "memory_contention": contention_cost,
-                        "total": overhead,
-                    }
-                )
-                end = now + task.burst_time + overhead
-
-                task.state = ProcessState.RUNNING
-                task.start_time = now
-                task.assigned_core = core
-
-                running[core] = (task, end)
-                core_busy[core] += task.burst_time + overhead
-
-                timeline.append(
-                    {"pid": task.task_id, "core_id": core, "start": now, "end": end}
-                )
-
-            if len(completed) == len(self.tasks):
-                break
-
-            # Advance to the next simulation event.
-            upcoming = [end for _, end in running.values()]
-
-            upcoming.extend(
-                task.arrival_time
-                for task in ordered
-                if task.start_time is None and task.arrival_time > now
+            engine = SimulationEngine(
+                processes,
+                memory_manager=MemoryManager(
+                    frame_count=2,
+                    page_size=4,
+                    fault_latency=1,
+                ),
             )
 
-            if not upcoming:
-                raise RuntimeError("No runnable tasks remain")
-
-            now = min(upcoming)
-
-        makespan = now
-
-        return {
-            "core_count": self.core_count,
-            "policy": self.policy,
-            "sync_events": sync_events,
-            "overhead_events": overhead_events,
-            "memory_events": memory_events,
-            "manager_events": manager_events,
-            "task_states": [
-                {
-                    "task_id": task.task_id,
-                    "parent_job_id": task.parent_job_id,
-                    "priority": task.priority,
-                    "state": task.state.value,
-                    "assigned_core": task.assigned_core,
-                    "start_time": task.start_time,
-                    "completion_time": task.completion_time,
-                    "dependencies": task.dependencies,
-                }
-                for task in self.tasks
-            ],
-            "resource_states": {
-                name: dict(vars(resource)) for name, resource in self.resources.items()
-            },
-            "memory_metrics": memory.metrics(),
-            "total_overhead": total_overhead,
-            "memory_contention_time": memory_contention_time,
-            "makespan": makespan,
-            "throughput": len(self.tasks) / makespan if makespan else 0,
-            "core_utilization": [
-                100 * busy / makespan if makespan else 0 for busy in core_busy
-            ],
-            "timeline": sorted(
-                timeline, key=lambda event: (event["start"], event["core_id"])
-            ),
-        }
+        return run_shared_clock(self, engine, ProcessState)

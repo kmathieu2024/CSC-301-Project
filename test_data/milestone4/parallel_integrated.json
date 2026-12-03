@@ -65,6 +65,12 @@
                             "roles": [
                                 "worker"
                             ]
+                        },
+                        {
+                            "username": "T2",
+                            "roles": [
+                                "worker"
+                            ]
                         }
                     ]
                 },
@@ -103,7 +109,85 @@
             "arrival_time": 0,
             "burst_time": 4,
             "memory_address": 8,
-            "required_resource": "shared"
+            "required_resource": "shared",
+            "manager_requests": {
+                "algorithm": "FCFS",
+                "configuration": {
+                    "context_switch_cost": 0
+                },
+                "memory": {
+                    "enabled": true,
+                    "frame_count": 1,
+                    "page_size": 4,
+                    "algorithm": "fifo",
+                    "fault_latency": 1
+                },
+                "devices": [
+                    {
+                        "device_id": "keyboard",
+                        "device_type": "KEYBOARD",
+                        "default_service_time": 1
+                    }
+                ],
+                "network": {
+                    "nodes": [
+                        {
+                            "node_id": "a"
+                        },
+                        {
+                            "node_id": "b"
+                        }
+                    ],
+                    "links": [
+                        {
+                            "link_id": "ab",
+                            "source": "a",
+                            "destination": "b",
+                            "bandwidth_bytes_per_time_unit": 100,
+                            "propagation_delay": 1,
+                            "queue_capacity_packets": 4
+                        }
+                    ]
+                },
+                "security": {
+                    "enabled": true,
+                    "roles": [
+                        {
+                            "name": "worker",
+                            "permissions": [
+                                "file:create",
+                                "device:read",
+                                "network:send"
+                            ]
+                        }
+                    ],
+                    "users": [
+                        {
+                            "username": "P",
+                            "roles": [
+                                "worker"
+                            ]
+                        },
+                        {
+                            "username": "T2",
+                            "roles": [
+                                "worker"
+                            ]
+                        }
+                    ]
+                },
+                "process": {
+                    "blocking_requests": {
+                        "2": 2
+                    },
+                    "device_requests": {
+                        "0": {
+                            "device_id": "keyboard",
+                            "operation": "READ"
+                        }
+                    }
+                }
+            }
         },
         {
             "task_id": "T3",

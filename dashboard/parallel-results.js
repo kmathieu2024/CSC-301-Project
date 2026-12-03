@@ -118,7 +118,31 @@ function parallelBar(container, label, value, maximum, suffix = "") {
     container.appendChild(row);
 }
 
+function parallelOutputNotice(container) {
+    const notice = document.createElement("p");
+    notice.textContent =
+        "Model: shared-clock multicore simulation. " +
+        "Blocked tasks release their cores. Memory requests use FIFO service. " +
+        "Scheduling uses arrival order and task ID tie-breaking.";
+    container.appendChild(notice);
+}
+
+function clearAdvancedParallelResults() {
+    [
+        "parallel-task-metrics",
+        "parallel-gantt",
+        "parallel-dependencies",
+        "parallel-utilization",
+        "parallel-sync-events",
+        "parallel-race",
+        "parallel-deadlock"
+    ].forEach(id => {
+        document.getElementById(id)?.replaceChildren();
+    });
+}
+
 taskRun.addEventListener("click", async () => {
+    clearAdvancedParallelResults();
     taskRun.disabled = true;
     taskStatus.textContent = "Running simulation...";
 
@@ -150,7 +174,7 @@ taskRun.addEventListener("click", async () => {
     `Throughput: ${result.throughput.toFixed(3)}`,
     `Speedup: ${result.speedup.toFixed(2)}x`,
     `Efficiency: ${result.efficiency.toFixed(2)}%`,
-    `Load Imbalance: ${result.load_imbalance.toFixed(2)} percentage points`,
+    `CPU Load Imbalance: ${result.load_imbalance.toFixed(2)} percentage points`,
     `Synchronization Waiting Time: ${result.synchronization_wait_time}`,
     ...result.core_idle_time.map((time, core) =>
         `Core ${core} Idle Time: ${time.toFixed(2)}`
@@ -206,10 +230,20 @@ taskRun.addEventListener("click", async () => {
             result.total_overhead,
             Math.max(1, result.total_overhead), " units");
 
-        parallelBar(metrics, "Memory Contention",
+        parallelBar(metrics, "Memory Bus Contention",
             result.memory_contention_time,
             Math.max(1, result.total_overhead), " units");
 
+
+        parallelBar(metrics, "Synchronization Contention",
+            result.synchronization_contention_time,
+            Math.max(1, result.total_overhead), " units");
+
+        parallelBar(metrics, "Manager Service Delay",
+            result.manager_service_time,
+            Math.max(1, result.manager_service_time), " units");
+
+        parallelOutputNotice(metrics);
 
         parallelBar(metrics, "Speedup", result.speedup,
             Math.max(result.core_count, result.speedup), "x");
@@ -310,7 +344,12 @@ workload.tasks.forEach(task => {
         utilization.replaceChildren();
 
         result.core_utilization.forEach((value, core) => {
-            parallelBar(utilization, `Core ${core}`, value, 100, "%");
+            parallelBar(utilization,
+                `Core ${core} Utilization`, value, 100, "%");
+
+            parallelBar(utilization,
+                `Core ${core} Useful CPU`,
+                result.core_useful_utilization[core], 100, "%");
         });
 
         parallelOutput("parallel-sync-events",
@@ -381,6 +420,7 @@ workload.tasks.forEach(task => {
         taskStatus.textContent = "Simulation completed successfully.";
 
     } catch (error) {
+        clearAdvancedParallelResults();
         taskStatus.textContent = `Error: ${error.message}`;
     } finally {
         taskRun.disabled = false;

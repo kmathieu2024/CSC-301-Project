@@ -341,30 +341,58 @@ def compare_parallel():
         return jsonify({"error": str(error), "code": "invalid_parallel_workload"}), 400
 
 
-def execute_parallel_manager_requests(task):
-    """Run task-level manager requests through the existing OS engine."""
-    config = task.manager_requests
+def execute_parallel_manager_requests(tasks):
+    """Execute manager requests against one shared replay environment."""
+    from copy import deepcopy
 
-    workload = {key: value for key, value in config.items() if key != "process"}
+    workload = {}
+    processes = []
+
+    for task in tasks:
+
+        config = deepcopy(task.manager_requests)
+
+        for key, value in config.items():
+            if key in ("process", "processes", "algorithm"):
+                continue
+
+            if key in workload and workload[key] != value:
+                raise ValueError(
+                    f"Conflicting shared manager configuration: {key}"
+                )
+
+            workload[key] = value
+
+        process = dict(config.get("process", {}))
+        process.update({
+            "pid": task.task_id,
+            "arrival_time": task.arrival_time,
+            "burst_time": task.burst_time,
+            "priority": task.priority,
+        })
+        if task.memory_address is not None:
+            refs = process.setdefault("memory_references", {})
+            refs.setdefault("0", task.memory_address)
+        processes.append(process)
+
+    if not processes:
+        return {}
 
     workload["algorithm"] = "FCFS"
     workload.setdefault("configuration", {})
+    workload["processes"] = processes
 
-    process = dict(config.get("process", {}))
-    process.update({"pid": task.task_id, "arrival_time": 0, "burst_time": 1})
 
-    workload["processes"] = [process]
+    if any(p.get("memory_references") for p in processes):
+        workload.setdefault("memory", {
+            "enabled": True,
+            "frame_count": 2,
+            "page_size": 4,
+            "algorithm": "fifo",
+            "fault_latency": 1,
+        })
 
-    candidate = build_simulation_candidate(workload)
-    result = candidate.run()
-
-    return {
-        "latency": max(0, candidate.current_time - 1),
-        "file_tree": result.get("file_tree"),
-        "security_events": result.get("security_events", []),
-        "device_outcomes": result.get("device_outcomes", {}),
-        "network_outcomes": result.get("network_outcomes", {}),
-    }
+    return build_simulation_candidate(workload)
 
 
 @app.route("/api/parallel/tasks", methods=["POST"])
@@ -399,7 +427,8 @@ def run_parallel_tasks():
                 resources=resources,
                 overhead_enabled=True,
             )
-            simulation.manager_handler = execute_parallel_manager_requests
+            engine = execute_parallel_manager_requests(tasks)
+            simulation.shared_engine = engine
             return simulation.run()
 
         result = run_simulation(core_count)
