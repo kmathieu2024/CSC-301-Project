@@ -1,4 +1,3 @@
-
 from dataclasses import dataclass, field
 from src.core.process import ProcessState
 
@@ -12,6 +11,7 @@ class ParallelTask:
     dependencies: list[str] = field(default_factory=list)
     priority: int = 1
     required_resource: str | None = None
+    memory_address: int | None = None
 
     # Runtime information
     state: ProcessState = field(default=ProcessState.NEW, init=False)
@@ -39,8 +39,9 @@ class ParallelTask:
         if not isinstance(self.dependencies, list):
             raise ValueError("Dependencies must be a list")
 
-        if any(not isinstance(dep, str) or not dep.strip()
-               for dep in self.dependencies):
+        if any(
+            not isinstance(dep, str) or not dep.strip() for dep in self.dependencies
+        ):
             raise ValueError("Dependency IDs must be nonempty strings")
 
         if len(set(self.dependencies)) != len(self.dependencies):

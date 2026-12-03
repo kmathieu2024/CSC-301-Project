@@ -6,19 +6,29 @@ from typing import Any
 from flask import Flask, Response, request, jsonify, send_from_directory
 
 from src.core.process import Process
-from src.parallel.parallel import compare_core_counts
+from src.parallel.parallel import compare_core_counts, TaskParallelSimulator
+from src.parallel.task import ParallelTask
+from src.parallel.sync import (
+    SimulatedMutex,
+    SimulatedSemaphore,
+    race_condition_demo,
+    deadlock_demo,
+)
 from src.core.simulation import SimulationEngine, SimulationExecutionError
 from src.managers.memory.memory_manager import MemoryManager
 from src.managers.device import DeviceManager
 from src.managers.device.json_inputs import (
-    parse_device_configs, parse_device_requests, parse_device_events,
+    parse_device_configs,
+    parse_device_requests,
+    parse_device_events,
 )
 from src.managers.security import SecurityManager
 from src.managers.network import NetworkManager
 from src.managers.network.json_inputs import (
-    parse_network_requests, parse_network_settings, validate_json_numbers,
+    parse_network_requests,
+    parse_network_settings,
+    validate_json_numbers,
 )
-
 
 app = Flask(__name__)
 
@@ -88,6 +98,7 @@ def _simulation_response(result: dict[str, Any]) -> Response:
     Managers retain responsibility for numerically stable metrics; this boundary
     also protects existing CPU fields and future snapshot additions.
     """
+
     def safe(value: Any) -> Any:
         if isinstance(value, float) and not math.isfinite(value):
             return None
@@ -102,10 +113,17 @@ def _simulation_response(result: dict[str, Any]) -> Response:
 
 def _execution_failure(error: SimulationExecutionError) -> tuple[Response, int]:
     """Report a persistent, reset-required failure without a Python traceback."""
-    return _simulation_response({
-        "error": str(error), "code": "simulation_failed", "reset_required": True,
-        "cause": engine.execution_error,
-    }), 400
+    return (
+        _simulation_response(
+            {
+                "error": str(error),
+                "code": "simulation_failed",
+                "reset_required": True,
+                "cause": engine.execution_error,
+            }
+        ),
+        400,
+    )
 
 
 @app.route("/")
@@ -139,9 +157,13 @@ def validate_memory_references(references, burst):
         if not re.fullmatch(r"0|[1-9][0-9]*", key):
             raise ValueError("Memory offset must be a canonical nonnegative integer")
         offset = int(key)
-        if (offset > 9007199254740991 or not 0 <= offset < burst
-                or isinstance(address, bool) or not isinstance(address, int)
-                or not 0 <= address <= 9007199254740991):
+        if (
+            offset > 9007199254740991
+            or not 0 <= offset < burst
+            or isinstance(address, bool)
+            or not isinstance(address, int)
+            or not 0 <= address <= 9007199254740991
+        ):
             raise ValueError("Invalid memory offset or virtual address")
         validated[offset] = address
     return validated
@@ -158,10 +180,12 @@ def validate_blocking_requests(requests, burst):
         offset = int(key)
         if offset > 9007199254740991 or not 0 <= offset < burst:
             raise ValueError("Invalid blocking offset")
-        if (isinstance(duration, bool)
-                or not isinstance(duration, (int, float))
-                or duration <= 0
-                or (isinstance(duration, float) and not math.isfinite(duration))):
+        if (
+            isinstance(duration, bool)
+            or not isinstance(duration, (int, float))
+            or duration <= 0
+            or (isinstance(duration, float) and not math.isfinite(duration))
+        ):
             raise ValueError("Blocking duration must be a positive finite number")
         validated[offset] = duration
     return validated
@@ -183,8 +207,9 @@ def build_simulation_candidate(data: Any) -> SimulationEngine:
     device_events = parse_device_events(data.get("device_events", []), device_configs)
     if "network" in data:
         validate_json_numbers(data)
-    network_settings = (parse_network_settings(data["network"])
-                        if "network" in data else None)
+    network_settings = (
+        parse_network_settings(data["network"]) if "network" in data else None
+    )
 
     # Get the processes from the dashboard.
     processes = []
@@ -206,10 +231,13 @@ def build_simulation_candidate(data: Any) -> SimulationEngine:
                 for offset, command in item.get("file_requests", {}).items()
             },
             device_requests=parse_device_requests(
-                item.get("device_requests", {}), item["burst_time"], device_configs,
+                item.get("device_requests", {}),
+                item["burst_time"],
+                device_configs,
             ),
             network_requests=parse_network_requests(
-                item.get("network_requests", {}), item["burst_time"],
+                item.get("network_requests", {}),
+                item["burst_time"],
                 network_settings,
             ),
         )
@@ -252,11 +280,15 @@ def build_simulation_candidate(data: Any) -> SimulationEngine:
         aging_interval=config.get("aging_interval", 4),
         context_switch=config.get("context_switch_cost", 0),
         memory_manager=memory_manager,
-        device_manager=DeviceManager(list(device_configs.values()))
-        if device_configs else None,
+        device_manager=(
+            DeviceManager(list(device_configs.values())) if device_configs else None
+        ),
         security_manager=security_manager,
-        network_manager=NetworkManager(network_settings.config)
-        if network_settings is not None and network_settings.enabled else None,
+        network_manager=(
+            NetworkManager(network_settings.config)
+            if network_settings is not None and network_settings.enabled
+            else None
+        ),
         network_events=network_settings.events if network_settings else (),
         device_events=device_events,
     )
@@ -267,7 +299,8 @@ def build_simulation_candidate(data: Any) -> SimulationEngine:
 def read_workload_candidate() -> SimulationEngine:
     """Parse one request with the same duplicate-key rules for Start and Validate."""
     data = json.loads(
-        request.get_data(as_text=True), object_pairs_hook=reject_duplicate_keys,
+        request.get_data(as_text=True),
+        object_pairs_hook=reject_duplicate_keys,
     )
     return build_simulation_candidate(data)
 
@@ -277,8 +310,9 @@ def validate_workload() -> Response | tuple[Response, int]:
     """Validate a disposable candidate; never inspect or replace the accepted run."""
     try:
         candidate = read_workload_candidate()
-        return jsonify({"valid": True,
-                        "security_enabled": candidate.security_manager is not None})
+        return jsonify(
+            {"valid": True, "security_enabled": candidate.security_manager is not None}
+        )
     except (ValueError, TypeError, KeyError, AttributeError) as error:
         return jsonify({"error": str(error), "code": "invalid_workload"}), 400
 
@@ -295,6 +329,7 @@ def start():
     except (ValueError, TypeError, KeyError, AttributeError) as error:
         return jsonify({"error": str(error)}), 400
 
+
 @app.route("/api/parallel/compare", methods=["POST"])
 def compare_parallel():
     """Compare 1-, 2-, and 4-core execution using a separate simulation."""
@@ -303,20 +338,96 @@ def compare_parallel():
         comparisons = compare_core_counts(candidate.processes)
         return _simulation_response({"comparisons": comparisons})
     except (ValueError, TypeError, KeyError, AttributeError) as error:
-        return jsonify({
-            "error": str(error),
-            "code": "invalid_parallel_workload"
-        }), 400
+        return jsonify({"error": str(error), "code": "invalid_parallel_workload"}), 400
+
+
+@app.route("/api/parallel/tasks", methods=["POST"])
+def run_parallel_tasks():
+    try:
+        data = request.get_json()
+
+        core_count = data.get("core_count", 2)
+        policy = data.get("policy", "global")
+        task_configs = data["tasks"]
+        resource_configs = data.get("resources", {})
+
+        def run_simulation(cores):
+            tasks = [ParallelTask(**task) for task in task_configs]
+
+            resources = {}
+
+            for name, config in resource_configs.items():
+                if config["type"] == "mutex":
+                    resources[name] = SimulatedMutex(name)
+                elif config["type"] == "semaphore":
+                    resources[name] = SimulatedSemaphore(
+                        name, permits=config.get("permits", 1)
+                    )
+                else:
+                    raise ValueError("Invalid resource type")
+
+            return TaskParallelSimulator(
+                tasks,
+                core_count=cores,
+                policy=policy,
+                resources=resources,
+                overhead_enabled=True,
+            ).run()
+
+        result = run_simulation(core_count)
+        baseline = run_simulation(1)
+
+        result["speedup"] = baseline["makespan"] / result["makespan"]
+        result["sequential_time"] = baseline["makespan"]
+        result["parallel_time"] = result["makespan"]
+
+        result["core_idle_time"] = [
+            result["makespan"] * (1 - utilization / 100)
+            for utilization in result["core_utilization"]
+        ]
+
+        result["load_imbalance"] = max(result["core_utilization"]) - min(
+            result["core_utilization"]
+        )
+
+        waiting = {}
+        sync_wait = 0
+
+        for event in result["sync_events"]:
+            task_id = event["task_id"]
+
+            if event["action"] == "blocked":
+                waiting[task_id] = event["time"]
+
+            elif event["action"] == "woken" and task_id in waiting:
+                sync_wait += event["time"] - waiting.pop(task_id)
+
+        result["synchronization_wait_time"] = sync_wait
+        result["efficiency"] = result["speedup"] / core_count * 100
+
+        result["race_condition"] = race_condition_demo()
+        result["deadlock"] = deadlock_demo()
+
+        return _simulation_response(result)
+
+    except (ValueError, TypeError, KeyError, AttributeError, RuntimeError) as error:
+        return jsonify({"error": str(error)}), 400
+
+
 @app.route("/api/memory/compare", methods=["POST"])
 def compare_memory():
     """Compare fresh FIFO/LRU managers; fault_rate is a fraction from 0 to 1."""
     try:
-        data = json.loads(request.get_data(as_text=True), object_pairs_hook=reject_duplicate_keys)
+        data = json.loads(
+            request.get_data(as_text=True), object_pairs_hook=reject_duplicate_keys
+        )
         if not isinstance(data, dict):
             raise ValueError("Memory comparison input must be an object")
         addresses = data.get("addresses")
         if not isinstance(addresses, list) or not addresses:
-            raise ValueError("addresses must be a nonempty list of nonnegative integers")
+            raise ValueError(
+                "addresses must be a nonempty list of nonnegative integers"
+            )
         for address in addresses:
             if isinstance(address, bool) or not isinstance(address, int) or address < 0:
                 raise ValueError("Each address must be a nonnegative integer")

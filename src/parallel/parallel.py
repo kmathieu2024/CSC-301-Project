@@ -1,4 +1,4 @@
-
+from src.managers.memory.memory_manager import MemoryManager
 from src.core.process import Process, ProcessState
 
 
@@ -26,22 +26,15 @@ class ParallelSimulator:
         timeline = []
 
         # FCFS order: arrival time, then process ID.
-        ordered = sorted(
-            self.processes,
-            key=lambda p: (p.arrival_time, p.pid)
-        )
+        ordered = sorted(self.processes, key=lambda p: (p.arrival_time, p.pid))
 
         for process in ordered:
             # Select the earliest available core.
             core_id = min(
-                range(self.core_count),
-                key=lambda core: (core_available[core], core)
+                range(self.core_count), key=lambda core: (core_available[core], core)
             )
 
-            start = max(
-                process.arrival_time,
-                core_available[core_id]
-            )
+            start = max(process.arrival_time, core_available[core_id])
 
             end = start + process.burst_time
 
@@ -53,27 +46,18 @@ class ParallelSimulator:
             process.waiting_time = start - process.arrival_time
             process.turnaround_time = end - process.arrival_time
 
-            timeline.append({
-                "pid": process.pid,
-                "core_id": core_id,
-                "start": start,
-                "end": end
-            })
+            timeline.append(
+                {"pid": process.pid, "core_id": core_id, "start": start, "end": end}
+            )
 
             core_available[core_id] = end
             core_busy[core_id] += process.burst_time
 
         makespan = max(core_available)
 
-        utilization = [
-            100 * busy / makespan if makespan else 0
-            for busy in core_busy
-        ]
+        utilization = [100 * busy / makespan if makespan else 0 for busy in core_busy]
 
-        throughput = (
-            len(self.processes) / makespan
-            if makespan else 0
-        )
+        throughput = len(self.processes) / makespan if makespan else 0
 
         return {
             "core_count": self.core_count,
@@ -81,12 +65,8 @@ class ParallelSimulator:
             "throughput": throughput,
             "core_utilization": utilization,
             "timeline": sorted(
-                timeline,
-                key=lambda event: (
-                    event["start"],
-                    event["core_id"]
-                )
-            )
+                timeline, key=lambda event: (event["start"], event["core_id"])
+            ),
         }
 
 
@@ -96,10 +76,7 @@ def compare_core_counts(processes):
     results = {}
 
     for count in (1, 2, 4):
-        simulation = ParallelSimulator(
-            processes,
-            core_count=count
-        )
+        simulation = ParallelSimulator(processes, core_count=count)
         results[count] = simulation.run()
 
     baseline = results[1]["makespan"]
@@ -119,7 +96,14 @@ def compare_core_counts(processes):
 class TaskParallelSimulator:
     """Schedule dependent tasks across multiple CPU cores."""
 
-    def __init__(self, tasks, core_count=2, policy="global", resources=None):
+    def __init__(
+        self,
+        tasks,
+        core_count=2,
+        policy="global",
+        resources=None,
+        overhead_enabled=False,
+    ):
         if type(core_count) is not int or core_count not in (1, 2, 4):
             raise ValueError("Core count must be 1, 2, or 4")
 
@@ -132,14 +116,13 @@ class TaskParallelSimulator:
         self.tasks = list(tasks)
         self.core_count = core_count
         self.policy = policy
+        self.overhead_enabled = overhead_enabled
         self.resources = dict(resources or {})
 
         for task in self.tasks:
             if task.required_resource is not None:
                 if task.required_resource not in self.resources:
-                    raise ValueError(
-                        f"Unknown resource: {task.required_resource}"
-                    )
+                    raise ValueError(f"Unknown resource: {task.required_resource}")
         self.validate_dependencies()
 
     def validate_dependencies(self):
@@ -148,10 +131,7 @@ class TaskParallelSimulator:
         if len(ids) != len(set(ids)):
             raise ValueError("Duplicate task IDs")
 
-        graph = {
-            task.task_id: task.dependencies
-            for task in self.tasks
-        }
+        graph = {task.task_id: task.dependencies for task in self.tasks}
 
         visited = set()
         visiting = set()
@@ -181,15 +161,11 @@ class TaskParallelSimulator:
         for task in self.tasks:
             task.reset()
 
-        ordered = sorted(
-            self.tasks,
-            key=lambda task: (task.arrival_time, task.task_id)
-        )
+        ordered = sorted(self.tasks, key=lambda task: (task.arrival_time, task.task_id))
 
         # Static partitioning assigns each task a fixed core.
         owners = {
-            task.task_id: index % self.core_count
-            for index, task in enumerate(ordered)
+            task.task_id: index % self.core_count for index, task in enumerate(ordered)
         }
 
         completed = set()
@@ -197,6 +173,11 @@ class TaskParallelSimulator:
         timeline = []
         core_busy = [0] * self.core_count
         sync_events = []
+        overhead_events = []
+        memory_events = []
+        memory = MemoryManager(frame_count=2, page_size=4, fault_latency=1)
+        total_overhead = 0
+        memory_contention_time = 0
         blocked_tasks = set()
         granted_resources = set()
         now = 0
@@ -212,21 +193,19 @@ class TaskParallelSimulator:
                     resource_name = task.required_resource
 
                     if resource_name is not None:
-                        next_task = self.resources[resource_name].release(
-                            task.task_id
+                        next_task = self.resources[resource_name].release(task.task_id)
+
+                        sync_events.append(
+                            {
+                                "time": now,
+                                "task_id": task.task_id,
+                                "action": "release",
+                                "resource": resource_name,
+                            }
                         )
 
-                        sync_events.append({
-                            "time": now,
-                            "task_id": task.task_id,
-                            "action": "release",
-                            "resource": resource_name
-                        })
-
                         if next_task is not None:
-                            granted_resources.add(
-                                (resource_name, next_task)
-                            )
+                            granted_resources.add((resource_name, next_task))
                     completed.add(task.task_id)
                     del running[core]
 
@@ -237,26 +216,21 @@ class TaskParallelSimulator:
 
                 if task.arrival_time > now:
                     task.state = ProcessState.NEW
-                elif all(
-                    dependency in completed
-                    for dependency in task.dependencies
-                ):
+                elif all(dependency in completed for dependency in task.dependencies):
                     task.state = ProcessState.READY
                 else:
                     task.state = ProcessState.WAITING
 
-# Assign ready tasks to available cores.
+            # Assign ready tasks to available cores.
             for core in range(self.core_count):
                 if core in running:
                     continue
 
                 ready = [
-                    candidate for candidate in ordered
+                    candidate
+                    for candidate in ordered
                     if candidate.state == ProcessState.READY
-                    and (
-                        self.policy == "global"
-                        or owners[candidate.task_id] == core
-                    )
+                    and (self.policy == "global" or owners[candidate.task_id] == core)
                 ]
 
                 task = None
@@ -271,40 +245,46 @@ class TaskParallelSimulator:
                             granted_resources.remove(grant)
                             acquired = True
                         else:
-                            acquired = self.resources[
-                                resource_name
-                            ].acquire(candidate.task_id)
+                            acquired = self.resources[resource_name].acquire(
+                                candidate.task_id
+                            )
 
                         if not acquired:
                             candidate.state = ProcessState.WAITING
 
                             if candidate.task_id not in blocked_tasks:
                                 blocked_tasks.add(candidate.task_id)
-                                sync_events.append({
-                                    "time": now,
-                                    "task_id": candidate.task_id,
-                                    "action": "blocked",
-                                    "resource": resource_name
-                                })
+                                sync_events.append(
+                                    {
+                                        "time": now,
+                                        "task_id": candidate.task_id,
+                                        "action": "blocked",
+                                        "resource": resource_name,
+                                    }
+                                )
 
                             continue
 
                         if candidate.task_id in blocked_tasks:
                             blocked_tasks.remove(candidate.task_id)
 
-                            sync_events.append({
+                            sync_events.append(
+                                {
+                                    "time": now,
+                                    "task_id": candidate.task_id,
+                                    "action": "woken",
+                                    "resource": resource_name,
+                                }
+                            )
+
+                        sync_events.append(
+                            {
                                 "time": now,
                                 "task_id": candidate.task_id,
-                                "action": "woken",
-                                "resource": resource_name
-                            })
-
-                        sync_events.append({
-                            "time": now,
-                            "task_id": candidate.task_id,
-                            "action": "acquire",
-                            "resource": resource_name
-                        })
+                                "action": "acquire",
+                                "resource": resource_name,
+                            }
+                        )
 
                     task = candidate
                     break
@@ -312,21 +292,89 @@ class TaskParallelSimulator:
                 if task is None:
                     continue
 
-                end = now + task.burst_time
+                creation_cost = 1
+                scheduling_cost = 1
+
+                synchronization_cost = 2 if task.required_resource else 0
+
+                communication_cost = len(task.dependencies)
+
+                contention_cost = sum(
+                    1
+                    for active_task, _ in running.values()
+                    if task.required_resource is not None
+                    and active_task.required_resource == task.required_resource
+                )
+
+                overhead = (
+                    creation_cost
+                    + scheduling_cost
+                    + synchronization_cost
+                    + communication_cost
+                    + contention_cost
+                )
+
+                if not self.overhead_enabled:
+                    creation_cost = 0
+                    scheduling_cost = 0
+                    synchronization_cost = 0
+                    communication_cost = 0
+                    contention_cost = 0
+                    overhead = 0
+
+                if task.memory_address is not None:
+                    process = Process(task.task_id, task.arrival_time, task.burst_time)
+
+                    translation = memory.reference(process, task.memory_address)
+
+                    bus_wait = sum(
+                        1
+                        for active, _ in running.values()
+                        if active.memory_address is not None
+                    )
+
+                    overhead += translation.latency + bus_wait
+                    contention_cost += bus_wait
+
+                    memory_events.append(
+                        {
+                            "time": now,
+                            "task_id": task.task_id,
+                            "address": task.memory_address,
+                            "page_fault": translation.fault,
+                            "frame": translation.frame,
+                            "contention": bus_wait,
+                            "fault_latency": translation.latency,
+                        }
+                    )
+
+                total_overhead += overhead
+                memory_contention_time += contention_cost
+
+                overhead_events.append(
+                    {
+                        "task_id": task.task_id,
+                        "core_id": core,
+                        "creation": creation_cost,
+                        "scheduling": scheduling_cost,
+                        "synchronization": synchronization_cost,
+                        "communication": communication_cost,
+                        "memory_contention": contention_cost,
+                        "total": overhead,
+                    }
+                )
+                end = now + task.burst_time + overhead
 
                 task.state = ProcessState.RUNNING
                 task.start_time = now
                 task.assigned_core = core
 
                 running[core] = (task, end)
-                core_busy[core] += task.burst_time
+                core_busy[core] += task.burst_time + overhead
 
-                timeline.append({
-                    "pid": task.task_id,
-                    "core_id": core,
-                    "start": now,
-                    "end": end
-                })
+                timeline.append(
+                    {"pid": task.task_id, "core_id": core, "start": now, "end": end}
+                )
 
             if len(completed) == len(self.tasks):
                 break
@@ -337,8 +385,7 @@ class TaskParallelSimulator:
             upcoming.extend(
                 task.arrival_time
                 for task in ordered
-                if task.start_time is None
-                and task.arrival_time > now
+                if task.start_time is None and task.arrival_time > now
             )
 
             if not upcoming:
@@ -352,14 +399,17 @@ class TaskParallelSimulator:
             "core_count": self.core_count,
             "policy": self.policy,
             "sync_events": sync_events,
+            "overhead_events": overhead_events,
+            "memory_events": memory_events,
+            "memory_metrics": memory.metrics(),
+            "total_overhead": total_overhead,
+            "memory_contention_time": memory_contention_time,
             "makespan": makespan,
             "throughput": len(self.tasks) / makespan if makespan else 0,
             "core_utilization": [
-                100 * busy / makespan if makespan else 0
-                for busy in core_busy
+                100 * busy / makespan if makespan else 0 for busy in core_busy
             ],
             "timeline": sorted(
-                timeline,
-                key=lambda event: (event["start"], event["core_id"])
-            )
+                timeline, key=lambda event: (event["start"], event["core_id"])
+            ),
         }

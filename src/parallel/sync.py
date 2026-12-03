@@ -1,4 +1,3 @@
-
 """Synchronization, race-condition, and deadlock demonstrations."""
 
 
@@ -26,28 +25,21 @@ def race_condition_demo():
         "without_lock": unsafe_counter,
         "with_lock": safe_counter,
         "race_detected": unsafe_counter != 2,
-        "synchronization_successful": safe_counter == 2
+        "synchronization_successful": safe_counter == 2,
     }
 
 
 def deadlock_demo():
     """Demonstrate circular waiting between two processes."""
 
-    resources = {
-        "R1": "P1",
-        "R2": "P2"
-    }
+    resources = {"R1": "P1", "R2": "P2"}
 
-    waiting = {
-        "P1": "R2",
-        "P2": "R1"
-    }
+    waiting = {"P1": "R2", "P2": "R1"}
 
     # P1 holds R1 and waits for R2.
     # P2 holds R2 and waits for R1.
     deadlock_detected = (
-        resources[waiting["P1"]] == "P2"
-        and resources[waiting["P2"]] == "P1"
+        resources[waiting["P1"]] == "P2" and resources[waiting["P2"]] == "P1"
     )
 
     # Resolve the deadlock by releasing P2's resource.
@@ -58,8 +50,9 @@ def deadlock_demo():
     return {
         "deadlock_detected": deadlock_detected,
         "initial_cycle": ["P1", "P2", "P1"],
-        "resolved": resources["R2"] is None
+        "resolved": resources["R2"] is None,
     }
+
 
 class SimulatedMutex:
     """A simulated lock with FIFO waiting."""
@@ -73,9 +66,7 @@ class SimulatedMutex:
         if self.owner == task_id:
             return True
 
-        if self.owner is None and (
-            not self.waiting or self.waiting[0] == task_id
-        ):
+        if self.owner is None and (not self.waiting or self.waiting[0] == task_id):
             if self.waiting:
                 self.waiting.pop(0)
             self.owner = task_id
@@ -107,9 +98,7 @@ class SimulatedSemaphore:
         self.waiting = []
 
     def acquire(self, task_id):
-        if self.available > 0 and (
-            not self.waiting or self.waiting[0] == task_id
-        ):
+        if self.available > 0 and (not self.waiting or self.waiting[0] == task_id):
             if self.waiting:
                 self.waiting.pop(0)
 
@@ -136,9 +125,7 @@ class SimulatedSemaphore:
         if self.waiting:
             next_task = self.waiting.pop(0)
             self.available -= 1
-            self.holders[next_task] = (
-                self.holders.get(next_task, 0) + 1
-            )
+            self.holders[next_task] = self.holders.get(next_task, 0) + 1
             return next_task
 
         return None
