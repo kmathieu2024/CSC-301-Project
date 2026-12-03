@@ -539,6 +539,7 @@ function readWholeNumber(inputId, fieldName, minimum) {
 
 let started = false;
 let running = false;
+let simulationPhase = "In progress";
 let busy = false;
 let savedInput = "";
 let resultsJson = "";
@@ -660,6 +661,15 @@ async function sendRequest(action, data = {}) {
 }
 
 
+function snapshotEvents(result) {
+    return Array.isArray(result.events) ? result.events.filter(isObject) : [];
+}
+
+function setSnapshotStatus(time, phase) {
+    simulationPhase = phase;
+    setSimulationStatus("Simulation time: " + time + " | " + phase);
+}
+
 // Show simulation progress.
 function showResults(result, phase = "In progress") {
     renderDeviceResults(result);
@@ -683,10 +693,7 @@ function showResults(result, phase = "In progress") {
     document.getElementById("step-button").disabled = finished;
 
     renderRunSummary(result, completed);
-    setSimulationStatus(
-        "Simulation time: " + result.current_time +
-        " | " + (finished ? "Completed" : phase)
-    );
+    setSnapshotStatus(result.current_time, finished ? "Completed" : phase);
 
     document.getElementById("result-current-time").textContent =
         result.current_time;
@@ -860,7 +867,7 @@ async function runSimulation() {
 function pauseSimulation() {
     invalidateWorkloadImports();
     running = false;
-    setSimulationStatus(simulationStatus.textContent.replace(/ \| In progress$/, "") + " | Paused");
+    if (resultsJson) setSnapshotStatus(JSON.parse(resultsJson).current_time, "Paused");
 }
 
 
@@ -1178,7 +1185,7 @@ function renderFileManager(results) {
     const tbody = document.getElementById("file-activity-body");
     tbody.replaceChildren();
 
-    const events = (results.events || []).filter(function (event) {
+    const events = snapshotEvents(results).filter(function (event) {
         return event.manager === "file";
     });
     const latencySummary = document.getElementById("file-latency-summary");

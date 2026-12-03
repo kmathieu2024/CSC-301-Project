@@ -22,41 +22,51 @@ function renderRunSummary(result, completed) {
 
     // The unified stream contains this run's security decisions. Audit history
     // survives reset and would count decisions from earlier runs.
-    const outcomes = (manager, outcome) => result.events.filter(
-        event => event.manager === manager && event.outcome === outcome
-    ).length;
-    const devices = Object.values(result.device_metrics?.devices || {});
-    const deviceTotal = key => devices.every(device => Number.isFinite(device[key]))
-        ? devices.reduce((total, device) => total + device[key], 0) : null;
+    const events = Array.isArray(result.events) ? result.events : null;
+    const outcomes = (manager, outcome) => {
+        if (!events || events.some(event => !isObject(event) || typeof event.manager !== "string" ||
+            (event.manager === manager && typeof event.outcome !== "string"))) return null;
+        return events.filter(event => event.manager === manager && event.outcome === outcome).length;
+    };
+    const deviceIds = Object.keys(result.devices || {});
+    const deviceMetrics = result.device_metrics?.devices;
+    const deviceTotal = key => {
+        if (!isObject(deviceMetrics) || deviceIds.length !== Object.keys(deviceMetrics).length ||
+            !deviceIds.every(id => Object.hasOwn(deviceMetrics, id) &&
+                isObject(deviceMetrics[id]) && Number.isFinite(deviceMetrics[id][key]))) return null;
+        const total = deviceIds.reduce((sum, id) => sum + deviceMetrics[id][key], 0);
+        return Number.isFinite(total) ? total : null;
+    };
     const blocked = result.processes.every(process => Number.isFinite(process.blocked_time))
         ? result.processes.reduce((total, process) => total + process.blocked_time, 0) : null;
     const managers = [
         ["process", "Process", [
-            ["Completed processes", `${completed} / ${result.processes.length}`],
-            ["Accumulated blocked time (units)", blocked]
+            ["completed", "Completed processes", `${completed} / ${result.processes.length}`],
+            ["blocked", "Accumulated blocked time (units)", blocked]
         ]],
         ["memory", "Memory", result.memory_metrics && [
-            ["Page hits", result.memory_metrics.hits],
-            ["Page faults", result.memory_metrics.faults],
-            ["Evictions", result.memory_metrics.evictions]
+            ["hits", "Page hits", result.memory_metrics.hits],
+            ["faults", "Page faults", result.memory_metrics.faults],
+            ["evictions", "Evictions", result.memory_metrics.evictions]
         ]],
         ["file", "File", [
-            ["Successful operations", outcomes("file", "success")],
-            ["Operation errors", outcomes("file", "error")]
+            ["success", "Successful operations", outcomes("file", "success")],
+            ["error", "Operation errors", outcomes("file", "error")]
         ]],
         ["security", "Security", result.security_enabled && [
-            ["Allowed requests", outcomes("security", "allowed")],
-            ["Denied requests", outcomes("security", "denied")]
+            ["allowed", "Allowed requests", outcomes("security", "allowed")],
+            ["denied", "Denied requests", outcomes("security", "denied")]
         ]],
-        ["device", "Device", devices.length && [
-            ["Completed requests", deviceTotal("completed")],
-            ["Failed requests", deviceTotal("failed")],
-            ["Cancelled requests", deviceTotal("cancelled")]
+        ["device", "Device", deviceIds.length && [
+            ["completed", "Completed requests", deviceTotal("completed")],
+            ["failed", "Failed requests", deviceTotal("failed")],
+            ["cancelled", "Cancelled requests", deviceTotal("cancelled")]
         ]],
-        ["network", "Network", result.network_metrics && [
-            ["Delivered packets", result.network_metrics.delivered],
-            ["Dropped packets", result.network_metrics.dropped]
-        ]]
+        ["network", "Network", result.network_metrics &&
+            ["submitted", "delivered", "dropped", "failed", "cancelled"].map(key => [
+                key, key[0].toUpperCase() + key.slice(1) + " packets",
+                Number.isFinite(result.network_metrics[key]) ? result.network_metrics[key] : null
+            ])]
     ];
 
     const enabled = managers.filter(([, , metrics]) => metrics);
@@ -66,15 +76,17 @@ function renderRunSummary(result, completed) {
         summaryManagers.replaceChildren(...enabled.map(createSummaryCard));
         summaryManagers.dataset.managers = ids;
     }
-    const values = summaryManagers.querySelectorAll("dd");
-    enabled.flatMap(([, , metrics]) => metrics).forEach(([, value], index) => {
-        values[index].textContent = value ?? "\u2014";
-    });
+    for (const [id, , metrics] of enabled) {
+        const card = summaryManagers.querySelector(`[data-summary-manager="${id}"]`);
+        for (const [key, , value] of metrics)
+            card.querySelector(`dd[data-metric="${key}"]`).textContent = value ?? "\u2014";
+    }
 }
 
 function createSummaryCard([id, name, metrics]) {
     const card = document.createElement("section");
     card.className = "card";
+    card.dataset.summaryManager = id;
     const heading = document.createElement("h2");
     const link = document.createElement("a");
     link.href = "#" + id;
@@ -83,12 +95,14 @@ function createSummaryCard([id, name, metrics]) {
     heading.append(link);
     const list = document.createElement("dl");
     list.className = "metric-grid run-summary-metrics";
-    for (const [label] of metrics) {
+    for (const [key, label] of metrics) {
         const metric = document.createElement("div");
         metric.className = "metric";
         const term = document.createElement("dt");
         term.textContent = label;
-        metric.append(term, document.createElement("dd"));
+        const value = document.createElement("dd");
+        value.dataset.metric = key;
+        metric.append(term, value);
         list.append(metric);
     }
     card.append(heading, list);

@@ -175,7 +175,7 @@ async function submitSecuritySessionAction(action) {
         // Failed login (HTTP 401) still returns an authoritative updated snapshot.
         if (isSecuritySessionActionCurrent(requestToken) &&
                 result && result.security_enabled !== undefined) {
-            showResults(result);
+            showResults(result, simulationPhase);
             status.textContent = response.ok
                 ? (action === "login"
                     ? `Active session: ${result.security_current_session}`
