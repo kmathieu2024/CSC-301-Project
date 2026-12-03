@@ -311,7 +311,7 @@
             </table>
         </div>
     </section>
-    <section id="memory-comparison" class="card">
+    <section id="memory-comparison" class="card" tabindex="-1">
         <h2>FIFO vs. LRU Comparison</h2>
         <p>Compare the same virtual byte addresses with initially empty frames. These inputs and results are separate from the active simulation and its exports.</p>
         <form id="memory-comparison-form" novalidate>
@@ -336,11 +336,16 @@
         </form>
         <p id="comparison-error" class="field-error" role="alert"></p>
         <p id="comparison-status" role="status"></p>
-        <div id="comparison-results" class="table-container" hidden>
-            <table class="process-table">
-                <thead><tr><th>Metric</th><th>FIFO</th><th>LRU</th></tr></thead>
-                <tbody id="comparison-body"></tbody>
-            </table>
+        <div id="comparison-results" hidden>
+            <svg id="comparison-chart" viewBox="0 0 440 245" role="img"
+                 aria-label="FIFO and LRU comparison of hits, faults, and evictions"></svg>
+            <div class="table-container">
+                <table class="process-table">
+                    <caption>FIFO and LRU comparison</caption>
+                    <thead><tr><th scope="col">Metric</th><th scope="col">FIFO</th><th scope="col">LRU</th></tr></thead>
+                    <tbody id="comparison-body"></tbody>
+                </table>
+            </div>
         </div>
     </section>
 
@@ -642,6 +647,7 @@
             <button id="export-file-csv" type="button" disabled>Export File Activity CSV</button>
             <button id="export-file-log" type="button" disabled>Export File Log</button>
         </div>
+        <p id="file-latency-summary" class="muted">No file-operation latency recorded yet.</p>
         <div class="table-container">
             <table class="process-table">
                 <thead>
@@ -1003,7 +1009,17 @@
 
         <div id="results" class="page">
             <h1>Results</h1>
-            <p>Simulation results will appear here.</p>
+            <section class="card">
+                <h2>System run summary</h2>
+                <p id="run-summary-status" role="status">Simulation not started.</p>
+                <p id="run-summary-error" class="field-error" role="alert"></p>
+                <div class="control-buttons run-summary-actions">
+                    <button type="button" id="summary-export-results-button" disabled>Download Results (JSON)</button>
+                    <a href="#memory-comparison" data-manager="memory">Compare FIFO and LRU in Memory Manager</a>
+                </div>
+                <p id="summary-export-error" class="field-error" role="alert"></p>
+            </section>
+            <div id="run-summary-managers"></div>
         </div>
 
     </div>
@@ -1014,6 +1030,7 @@
     <script src="memory-results.js"></script>
     <script src="device-results.js"></script>
     <script src="network-results.js"></script>
+    <script src="run-summary.js"></script>
     <script src="script.js"></script>
     <script src="manager-exports.js"></script>
     <script src="manager-tests.js"></script>

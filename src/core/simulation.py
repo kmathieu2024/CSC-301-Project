@@ -62,6 +62,9 @@ class SimulationEngine:
         self.seed = seed
         self.memory_manager = memory_manager
         self.file_manager = file_manager if file_manager is not None else FileManager()
+        # Process/event time is run-local and resets to zero. File metadata
+        # belongs to the persistent filesystem, so its clock is cumulative.
+        self._file_time_offset = self.file_manager.simulation_time
         self.security_manager = security_manager
         if self.security_manager is not None:
             # FileManager already delegates protected operations through this
@@ -124,6 +127,15 @@ class SimulationEngine:
 
     def reset(self):
         # Reset simulation progress while preserving the file system.
+
+        # Carry the completed/elapsed run time into the persistent filesystem
+        # clock. The first reset is called by __init__, before current_time
+        # exists, and therefore starts with the manager's existing clock.
+        if hasattr(self, "current_time"):
+            self._file_time_offset = max(
+                self._file_time_offset + float(self.current_time),
+                self.file_manager.simulation_time,
+            )
 
         for process in self.processes:
             process.reset()
@@ -1097,6 +1109,9 @@ class SimulationEngine:
                             self.current_time, self.scenario_id
                         )
                     try:
+                        self.file_manager.set_simulation_time(
+                            self._file_time_offset + self.current_time
+                        )
                         result = self.file_manager.execute_command(
                             command,
                             process_id=process.pid,
@@ -1348,7 +1363,8 @@ class SimulationEngine:
             "previous_state": process.state.value,
             "new_state": process.state.value,
             "outcome": "error" if failed else "success",
-            "duration": 0,
+            "duration": getattr(self.file_manager, "last_command_latency", 0),
+            "latency": getattr(self.file_manager, "last_command_latency", 0),
             "message": message,
             "scenario_id": self.scenario_id,
         })
@@ -1437,7 +1453,13 @@ class SimulationEngine:
                 "name": node.name if node.name else "/",
                 "type": "directory" if node.is_directory else "file",
                 "size": node.metadata.size,
-                "owner": node.metadata.owner
+                "owner": node.metadata.owner,
+                # Include simulated filesystem metadata in results and JSON
+                # exports; ISO-8601 strings keep the API JSON-native and UTC
+                # offset explicit.
+                "created_at": node.metadata.created_at.isoformat(),
+                "modified_at": node.metadata.modified_at.isoformat(),
+                "accessed_at": node.metadata.accessed_at.isoformat(),
             }
 
             if node.is_directory:

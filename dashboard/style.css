@@ -283,16 +283,66 @@ input[aria-invalid="true"] {
     border-radius: 8px;
 }
 
-.metric h3 {
+.metric h3,
+.metric dt {
     font-size: 14px;
     margin: 0 0 10px;
+    font-weight: bold;
 }
 
-.metric p {
+.metric p,
+.metric dd {
     margin: 0;
     font-size: 24px;
     font-weight: bold;
     color: #151936;
+}
+
+#run-summary-managers .card {
+    margin-top: 24px;
+}
+
+.run-summary-actions {
+    align-items: center;
+}
+
+#results a {
+    color: #4c496d;
+    text-underline-offset: 3px;
+}
+
+#results a:hover {
+    color: #5742d6;
+}
+
+.run-summary-metrics {
+    margin-bottom: 0;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+}
+
+#comparison-chart {
+    display: block;
+    width: 100%;
+    max-width: 540px;
+    margin: 12px 0;
+    font-size: 13px;
+    fill: #151936;
+}
+
+.comparison-chart-title {
+    font-weight: bold;
+}
+
+.comparison-gridline {
+    stroke: #9ca3af;
+}
+
+.comparison-bar.fifo {
+    fill: #26436d;
+}
+
+.comparison-bar.lru {
+    fill: #b45309;
 }
 
 .gantt-section {

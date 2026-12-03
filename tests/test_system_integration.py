@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from src.managers.file import FileManager
@@ -344,6 +346,9 @@ def test_allowed_and_denied_process_file_writes():
 
         # A denied write should be logged and leave the created file empty.
         assert [e["outcome"] for e in events] == ["success", "error" if denyWrite else "success", "success"]
+        assert [event["latency"] for event in events] == (
+            [2, 0, 1] if denyWrite else [2, 2, 1]
+        )
         assert manager.read_file("/notes.txt") == ("" if denyWrite else "Hello")
         assert process.blocked_time == 0
 
@@ -357,3 +362,64 @@ def snapshot_file_state(node):
         metadata.owner, metadata.permissions, metadata.size,
         {name: snapshot_file_state(child) for name, child in node.children.items()},
     )
+
+
+def test_file_request_uses_simulated_timestamp_and_reports_latency():
+    process = Process("P1", 0, 3, file_requests={0: "mkfile /simulated.txt"})
+    engine = SimulationEngine([process])
+    results = engine.run()
+
+    file_event = next(event for event in results["events"] if event["manager"] == "file")
+    metadata = engine.file_manager.get_metadata("/simulated.txt")
+    assert file_event["timestamp"] == 0
+    assert file_event["duration"] == 2
+    assert file_event["latency"] == 2
+    assert metadata.created_at.year == 1970
+    assert metadata.created_at.timestamp() == 0
+
+
+def test_file_metadata_clock_is_cumulative_across_simulation_resets():
+    process = Process("P1", 0, 4, file_requests={
+        0: "MKFILE /reset-clock.txt",
+        1: 'WRITE /reset-clock.txt "updated"',
+    })
+    manager = FileManager()
+    engine = SimulationEngine([process], file_manager=manager)
+
+    first = engine.run()
+    first_file_events = [
+        event for event in first["events"] if event["manager"] == "file"
+    ]
+    assert [event["timestamp"] for event in first_file_events] == [0, 1]
+    assert manager.get_metadata("/reset-clock.txt").created_at.timestamp() == 0
+    assert manager.get_metadata("/reset-clock.txt").modified_at.timestamp() == 1
+    assert engine.current_time == 4
+
+    engine.reset()
+    assert engine.current_time == 0  # process/event time remains run-local
+    second = engine.run()
+    second_file_events = [
+        event for event in second["events"] if event["manager"] == "file"
+    ]
+
+    # The file persists. The repeated create is an authorized backend conflict;
+    # the write at run-local t=1 uses cumulative filesystem time t=5.
+    assert [event["timestamp"] for event in second_file_events] == [0, 1]
+    assert [event["outcome"] for event in second_file_events] == [
+        "error", "success"
+    ]
+    assert [event["latency"] for event in second_file_events] == [2, 2]
+    metadata = manager.get_metadata("/reset-clock.txt")
+    assert metadata.created_at.timestamp() == 0
+    assert metadata.modified_at.timestamp() == 5
+    assert manager.simulation_time == 5
+
+    exported_file = second["file_tree"]["children"][0]
+    assert exported_file["created_at"] == "1970-01-01T00:00:00+00:00"
+    assert exported_file["modified_at"] == "1970-01-01T00:00:05+00:00"
+    json_export = json.loads(json.dumps(second))
+    assert json_export["file_tree"]["children"][0] == exported_file
+    exported_events = [
+        event for event in json_export["events"] if event["manager"] == "file"
+    ]
+    assert [event["latency"] for event in exported_events] == [2, 2]

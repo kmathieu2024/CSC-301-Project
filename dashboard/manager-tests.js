@@ -60,7 +60,7 @@ function renderManagerTestResult(result, finished) {
         for (const [metric, expected] of [["references", 5], ["hits", 2], ["faults", 3], ["evictions", 1]])
             check(metric, expected, result.memory_metrics?.[metric] ?? "Unavailable");
     } else {
-        const events = (result.events || []).filter(event => event.manager === "file");
+        const events = snapshotEvents(result).filter(event => event.manager === "file");
         check("Operation count", 5, events.length);
         fileTestCommands.forEach((command, index) => {
             const event = events[index];

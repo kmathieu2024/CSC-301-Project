@@ -27,11 +27,11 @@ function renderMemoryManager(results) {
     }
 
     renderMemoryMappings(frames, Boolean(metrics));
-    renderMemoryHistory(results.events || [], Boolean(metrics));
+    renderMemoryHistory(snapshotEvents(results), Boolean(metrics));
     renderMemoryOccupancyHistory(
         results.memory_occupancy_history || [], Boolean(metrics)
     );
-    renderProcessTransitions(results.events || []);
+    renderProcessTransitions(snapshotEvents(results));
 
     const container = document.getElementById("memory-frame-grid");
     container.replaceChildren();

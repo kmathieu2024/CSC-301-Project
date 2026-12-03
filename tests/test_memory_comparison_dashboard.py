@@ -63,6 +63,7 @@ def test_failed_comparison_clears_old_results_and_allows_retry(page, dashboard_u
     expect(page.locator("#comparison-error")).to_contain_text("Comparison failed:")
     expect(page.locator("#comparison-error")).to_contain_text("Invalid trace" if status == 400 else "Unavailable")
     expect(page.locator("#comparison-results")).to_be_hidden()
+    expect(page.locator("#comparison-chart .comparison-bar")).to_have_count(0)
     expect(page.locator("#compare-memory")).to_be_enabled()
     page.unroute("**/api/memory/compare")
     compare(page)
