@@ -5,6 +5,8 @@ const scenarioSelection = document.getElementById("scenario-selection");
 const scenarioLoadStatus = document.getElementById("scenario-load-status");
 const scenarioLoadError = document.getElementById("scenario-load-error");
 let latestScenarioLoad = null;
+let loadedScenario = null;
+let scenarioBaseline = null;
 
 const builtInScenarios = [
     {id: "six-manager", name: "Six-manager integration",
@@ -37,6 +39,8 @@ const builtInScenarios = [
 ];
 
 function showLoadedScenario(scenario) {
+    scenarioBaseline = scenario ? scenarioWorkloadSignature() : null;
+    loadedScenario = scenario;
     if (!scenario) {
         // An accepted workload has replaced any pending scenario feedback.
         latestScenarioLoad = null;
@@ -53,6 +57,26 @@ function showLoadedScenario(scenario) {
         return button;
     });
     scenarioManagerActions.replaceChildren(...workspaces);
+}
+
+function scenarioWorkloadSignature() {
+    // Removing the last process is accepted by the editor, although Run requires one.
+    if (!processes.length) return null;
+    // Object field order is irrelevant, but process and request array order can matter.
+    return JSON.stringify(collectSimulationInput(), (_key, value) =>
+        isObject(value) ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]])) : value);
+}
+
+function updateScenarioModification() {
+    if (!loadedScenario) return;
+    let current;
+    try {
+        current = scenarioWorkloadSignature();
+    } catch {
+        // Invalid editor values have not produced an accepted workload.
+        return;
+    }
+    scenarioSelection.textContent = loadedScenario.name + (current === scenarioBaseline ? "" : " (Modified)");
 }
 
 function scenarioWorkspaceButton(id) {

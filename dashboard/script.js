@@ -571,6 +571,7 @@ function inputChanged(invalidateImport = true) {
     document.getElementById("step-button").disabled = false;
     setSimulationError("");
     setSimulationStatus("Inputs changed. Run or Step to start a new simulation.");
+    if (invalidateImport !== false) updateScenarioModification();
 }
 
 let lockedWorkloadControls = [];

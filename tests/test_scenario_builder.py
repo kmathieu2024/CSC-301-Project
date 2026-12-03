@@ -5,6 +5,7 @@ import pytest
 from playwright.sync_api import expect
 
 from tests.test_dashboard import upload_json
+from tests.test_dashboard_run_summary import run_to_completion
 from tests.test_manager_exports import download, tab
 from tests.test_visualization import dashboard_url
 
@@ -92,6 +93,76 @@ def test_library_entry_uses_existing_workload(page, dashboard_url, scenario, nam
         assert {key: actual[key] for key in original} == original
     assert not page.evaluate("started")
     assert page.evaluate("activeManagerTest") is None
+
+
+def run_network_scenario(page, dashboard_url, scenario, name):
+    page.goto(dashboard_url)
+    load_scenario(page, scenario, name)
+    run_to_completion(page)
+    snapshot = json.loads(download(page, "#export-results-button", "simulation-results.json"))
+    return snapshot["network_metrics"]
+
+
+def test_network_delivery_jitter_scenario(page, dashboard_url):
+    metrics = run_network_scenario(page, dashboard_url, "network-jitter", "Network delivery jitter")
+    assert metrics["jitter"] == 1
+
+
+def test_network_queue_overflow_scenario(page, dashboard_url):
+    metrics = run_network_scenario(page, dashboard_url, "network-drop", "Network queue overflow")
+    assert metrics["dropped"] == 1
+    assert metrics["reason_counts"]["QUEUE_FULL"] == 1
+
+
+def test_scenario_modified_tracks_accepted_workload_and_clears_on_upload(page, dashboard_url):
+    page.goto(dashboard_url)
+    load_scenario(page, "six-manager", "Six-manager integration")
+    selection = page.locator("#scenario-selection")
+    original = "Six-manager integration"
+    modified = original + " (Modified)"
+    tab(page, "Memory Manager")
+    page.locator("#reference-address").fill("123")
+    expect(selection).to_have_text(original)
+    latency = page.locator("#memory-fault-latency")
+    latency.fill("-1")
+    expect(selection).to_have_text(original)
+    latency.fill("2")
+    expect(selection).to_have_text(modified)
+
+    tab(page, "Scenario Builder")
+    page.route("**/network-demo.json", lambda route: route.fulfill(status=503))
+    page.locator("#load-network-scenario").click()
+    expect(page.locator("#scenario-load-error")).to_contain_text("HTTP 503")
+    expect(selection).to_have_text(modified)
+    tab(page, "Process Manager")
+    page.locator("#step-button").click()
+    page.wait_for_function("!busy")
+    expect(selection).to_have_text(modified)
+    page.locator("#reset-button").click()
+    page.wait_for_function("!busy")
+    expect(selection).to_have_text(modified)
+
+    tab(page, "Memory Manager")
+    latency.fill("1")
+    expect(selection).to_have_text(original)
+    latency.fill("2")
+    expect(selection).to_have_text(modified)
+
+    load_scenario(page, "memory", "Memory replacement")
+    tab(page, "Process Manager")
+    page.locator("#context-switch-cost").fill("2")
+    expect(selection).to_have_text("Memory replacement (Modified)")
+    page.locator("#context-switch-cost").fill("0")
+    expect(selection).to_have_text("Memory replacement")
+    page.get_by_role("button", name="Remove P1", exact=True).click()
+    expect(selection).to_have_text("Memory replacement (Modified)")
+    upload_json(page, {"algorithm": "FCFS", "processes": [
+        {"pid": "CUSTOM", "arrival_time": 0, "burst_time": 3},
+    ]})
+    expect(page.locator("#upload-status")).to_contain_text("Loaded")
+    tab(page, "Scenario Builder")
+    expect(selection).to_have_text("No built-in scenario loaded.")
+    expect(page.locator("#scenario-actions")).to_be_hidden()
 
 
 @pytest.mark.parametrize("endpoint,error", [

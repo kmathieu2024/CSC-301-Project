@@ -986,6 +986,9 @@
         <div id="scenario" class="page">
             <h1>Scenario Builder</h1>
             <p>Load a built-in workload, then use Run or Step in Process Manager.</p>
+            <p>Loading a built-in scenario replaces the active workload, clears the previous run’s results,
+                and applies the scenario’s settings. If the fixture omits Security, it is disabled.
+                If it omits the context-switch cost, the cost is set to zero.</p>
             <section class="card" aria-labelledby="scenario-selection-heading">
                 <h2 id="scenario-selection-heading">Loaded scenario</h2>
                 <p id="scenario-selection" tabindex="-1">No built-in scenario loaded.</p>
