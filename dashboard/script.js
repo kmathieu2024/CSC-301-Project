@@ -1181,6 +1181,19 @@ function renderFileManager(results) {
     const events = (results.events || []).filter(function (event) {
         return event.manager === "file";
     });
+    const latencySummary = document.getElementById("file-latency-summary");
+    if (latencySummary) {
+        const measured = events.filter(event =>
+            Number(event.latency ?? event.duration ?? 0) > 0
+        );
+        latencySummary.textContent = measured.length
+            ? "Simulated operation latency: " + measured.map(event =>
+                (event.entity_id ?? "System") + " " +
+                (event.action ?? "file operation") + " — " +
+                (event.latency ?? event.duration) + " time units"
+            ).join("; ")
+            : "No modeled file-operation latency recorded yet.";
+    }
 
     if (events.length === 0) {
         const row = document.createElement("tr");
