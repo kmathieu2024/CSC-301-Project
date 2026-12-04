@@ -208,10 +208,14 @@ def test_loading_scenario_clears_invalid_add_request_draft(page, dashboard_url, 
         if control == "run":
             run(page)
         else:
-            page.locator("#step-button").click()
+            with page.expect_response("**/api/step") as first_step:
+                page.locator("#step-button").click()
+            assert first_step.value.status == 200
             page.wait_for_function("busy === false")
     if control == "step":
-        page.locator("#step-button").click()
+        with page.expect_response("**/api/step") as second_step:
+            page.locator("#step-button").click()
+        assert second_step.value.status == 200
         page.wait_for_function("busy === false")
     tab(page, manager.title())
     expect(page.locator(f"#{manager}-test-status")).to_have_text("Pass: all scenario checks passed.")
