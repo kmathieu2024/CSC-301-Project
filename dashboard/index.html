@@ -953,6 +953,52 @@
                     </table>
                 </div>
             </section>
+            <section class="card">
+    <h2>Advanced Parallel Scheduling</h2>
+
+    <label for="parallel-core-count">CPU Cores</label>
+    <select id="parallel-core-count">
+        <option value="1">1 Core</option>
+        <option value="2" selected>2 Cores</option>
+        <option value="4">4 Cores</option>
+    </select>
+
+    <label for="parallel-policy">Scheduling Policy</label>
+    <select id="parallel-policy">
+        <option value="global">Global Ready Queue</option>
+        <option value="partitioned">Static Partitioning</option>
+    </select>
+
+    <button type="button" id="parallel-task-run" class="primary">
+        Run Advanced Simulation
+    </button>
+
+    <p id="parallel-task-status" role="status"></p>
+
+    <h3>Task Configuration</h3>
+    <textarea id="parallel-task-input" rows="12"></textarea>
+
+    <h3>Performance Results</h3>
+    <div id="parallel-task-metrics"></div>
+
+    <h3>Multicore Gantt Chart</h3>
+    <div id="parallel-gantt"></div>
+
+    <h3>Task Dependencies</h3>
+    <div id="parallel-dependencies"></div>
+
+    <h3>Core Utilization and Load Balance</h3>
+    <div id="parallel-utilization"></div>
+
+    <h3>Synchronization Timeline</h3>
+    <div id="parallel-sync-events"></div>
+
+    <h3>Race Condition</h3>
+    <div id="parallel-race"></div>
+
+    <h3>Deadlock Detection</h3>
+    <div id="parallel-deadlock"></div>
+</section>
         </div>
 
         <div id="scenario" class="page">

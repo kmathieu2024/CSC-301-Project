@@ -1,4 +1,3 @@
-
 from dataclasses import dataclass, field
 from src.core.process import ProcessState
 
@@ -12,6 +11,8 @@ class ParallelTask:
     dependencies: list[str] = field(default_factory=list)
     priority: int = 1
     required_resource: str | None = None
+    memory_address: int | None = None
+    manager_requests: dict = field(default_factory=dict)
 
     # Runtime information
     state: ProcessState = field(default=ProcessState.NEW, init=False)
@@ -39,8 +40,9 @@ class ParallelTask:
         if not isinstance(self.dependencies, list):
             raise ValueError("Dependencies must be a list")
 
-        if any(not isinstance(dep, str) or not dep.strip()
-               for dep in self.dependencies):
+        if any(
+            not isinstance(dep, str) or not dep.strip() for dep in self.dependencies
+        ):
             raise ValueError("Dependency IDs must be nonempty strings")
 
         if len(set(self.dependencies)) != len(self.dependencies):
@@ -48,6 +50,17 @@ class ParallelTask:
 
         if self.task_id in self.dependencies:
             raise ValueError("A task cannot depend on itself")
+
+        if self.memory_address is not None:
+            if type(self.memory_address) is not int or self.memory_address < 0:
+                raise ValueError("Memory address must be a nonnegative integer")
+
+        if not isinstance(self.manager_requests, dict):
+            raise ValueError("Manager requests must be an object")
+
+        if self.manager_requests:
+            if not isinstance(self.manager_requests.get("process", {}), dict):
+                raise ValueError("Manager process configuration must be an object")
 
         self.remaining_time = self.burst_time
 

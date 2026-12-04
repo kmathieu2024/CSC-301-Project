@@ -744,3 +744,83 @@ input[aria-invalid="true"] {
 .device-head-plot { width: 100%; overflow-x: auto; }
 .device-head-plot svg { display: block; width: 100%; min-width: 320px; height: auto; }
 .device-head-plot text { font-size: 14px; fill: #1f2937; }
+.parallel-gantt-track {
+    position: relative;
+    height: 36px;
+    background: #e5e7eb;
+    border-radius: 6px;
+    margin-bottom: 16px;
+    overflow: hidden;
+}
+
+.parallel-gantt-block {
+    position: absolute;
+    height: 100%;
+    background: #6366f1;
+    color: white;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid white;
+    box-sizing: border-box;
+}
+
+.parallel-bar-row {
+    margin-bottom: 12px;
+}
+
+.parallel-bar-track {
+    height: 20px;
+    background: #e5e7eb;
+    border-radius: 5px;
+    overflow: hidden;
+}
+
+.parallel-bar-fill {
+    height: 100%;
+    background: #6366f1;
+}
+
+#parallel-task-input {
+    width: 100%;
+    box-sizing: border-box;
+    font-family: monospace;
+    padding: 12px;
+}
+.parallel-task-editor {
+    margin: 20px 0;
+}
+
+.parallel-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 16px;
+    margin-bottom: 16px;
+}
+
+.parallel-fields label {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.parallel-fields input,
+.parallel-fields select {
+    padding: 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.parallel-task-editor table {
+    margin-top: 16px;
+}
+
+.parallel-task-editor td button {
+    margin: 3px;
+}
+
+#parallel-task-input {
+    margin-top: 12px;
+}

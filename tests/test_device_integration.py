@@ -1060,11 +1060,11 @@ def test_explicit_device_update_failure_requires_reset(
     engine = SimulationEngine([Process("P", 0, 1)], device_manager=manager())
     original = RuntimeError("injected synchronization failure")
 
-    def fail() -> None:
+    def fail(self) -> None:
         raise original
 
     with monkeypatch.context() as patch:
-        patch.setattr(engine, "_sync_device_state", fail)
+        patch.setattr(SimulationEngine, "_sync_device_state", fail)
         with pytest.raises(SimulationExecutionError) as caught:
             engine.apply_device_update()
         assert caught.value.__cause__ is original
