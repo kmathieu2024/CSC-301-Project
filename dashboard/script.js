@@ -405,7 +405,7 @@ async function loadWorkload(data, generation = ++workloadImportGeneration) {
     renderProcessTable();
     // This validated import still owns its generation through caller feedback.
     inputChanged(false);
-
+    showLoadedScenario(null);
 }
 
 processFileInput.addEventListener("change", async function () {
@@ -539,6 +539,7 @@ function readWholeNumber(inputId, fieldName, minimum) {
 
 let started = false;
 let running = false;
+let simulationPhase = "In progress";
 let busy = false;
 let savedInput = "";
 let resultsJson = "";
@@ -556,7 +557,7 @@ function inputChanged(invalidateImport = true) {
     if (invalidateImport !== false) invalidateWorkloadImports();
     clearDeviceResults();
     clearNetworkResults();
-    clearManagerTestMode();
+    clearManagerTestResults();
     started = false;
     savedInput = "";
     resultsJson = "";
@@ -566,10 +567,11 @@ function inputChanged(invalidateImport = true) {
         element.replaceChildren(...Array.from(initial.childNodes, node => node.cloneNode(true)));
         element.hidden = initial.hidden;
     }
-    document.getElementById("export-results-button").disabled = true;
+    renderRunSummary(null);
     document.getElementById("step-button").disabled = false;
-    simulationError.textContent = "";
-    simulationStatus.textContent = "Inputs changed. Run or Step to start a new simulation.";
+    setSimulationError("");
+    setSimulationStatus("Inputs changed. Run or Step to start a new simulation.");
+    if (invalidateImport !== false) updateScenarioModification();
 }
 
 let lockedWorkloadControls = [];
@@ -578,9 +580,9 @@ function lockWorkloadEditing() {
     lockedWorkloadControls = Array.from(document.querySelectorAll(
         "#process input, #process select, #process-form button, #process-table-body button, " +
         "#memory input, #memory select, #memory button, " +
-        "#device form input, #device form select, #device form button, #device-config-body button, #device-input-body button, #device-event-body button, #load-device-demo, " +
+        "#device form input, #device form select, #device form button, #device-config-body button, #device-input-body button, #device-event-body button, " +
         "#file-request-form input, #file-request-form textarea, #file-request-form select, #file-request-form button, #file-request-table-body button, " +
-        "#network form input, #network form select, #network form button, #network table button, #load-network-demo, " +
+        "#network form input, #network form select, #network form button, #network table button, " +
         "#security-config"
     )).filter(control => !control.closest("#memory-comparison"))
         .map(control => ({control, disabled: control.disabled}));
@@ -590,8 +592,6 @@ function lockWorkloadEditing() {
 function unlockWorkloadEditing() {
     for (const {control, disabled} of lockedWorkloadControls) control.disabled = disabled;
     lockedWorkloadControls = [];
-    document.getElementById("load-device-demo").disabled = busy || deviceDemoLoading;
-    document.getElementById("load-network-demo").disabled = busy || networkDemoLoading;
 }
 
 
@@ -660,8 +660,17 @@ async function sendRequest(action, data = {}) {
 }
 
 
+function snapshotEvents(result) {
+    return Array.isArray(result.events) ? result.events.filter(isObject) : [];
+}
+
+function setSnapshotStatus(time, phase) {
+    simulationPhase = phase;
+    setSimulationStatus("Simulation time: " + time + " | " + phase);
+}
+
 // Show simulation progress.
-function showResults(result) {
+function showResults(result, phase = "In progress") {
     renderDeviceResults(result);
     renderNetworkResults(result);
     renderMemoryManager(result);
@@ -670,7 +679,6 @@ function showResults(result) {
     resultsJson = JSON.stringify(result, null, 4);
     updateManagerExportButtons();
     updateManagerTestButtons();
-    document.getElementById("export-results-button").disabled = false;
 
     const completed = result.processes.filter(function (process) {
         return process.state === "TERMINATED";
@@ -680,12 +688,10 @@ function showResults(result) {
     const deviceWork = result.device_controls_pending > 0 ||
         Object.values(result.devices || {}).some(d => d.active_operation || d.queue.length);
     const finished = total > 0 && completed === total && !deviceWork && !networkPendingWork(result);
-    renderManagerTestResult(result, finished);
     document.getElementById("step-button").disabled = finished;
 
-    simulationStatus.textContent =
-        "Simulation time: " + result.current_time +
-        (finished ? " | Completed" : "");
+    renderRunSummary(result, completed);
+    setSnapshotStatus(result.current_time, finished ? "Completed" : phase);
 
     document.getElementById("result-current-time").textContent =
         result.current_time;
@@ -727,10 +733,13 @@ function showResults(result) {
 function exportResults() {
     if (!resultsJson) return;
 
+    const summaryError = document.getElementById("summary-export-error");
+    summaryError.textContent = "";
     try {
         downloadText("simulation-results.json", resultsJson + "\n", "application/json");
     } catch (error) {
         simulationError.textContent = "Export failed: " + error.message;
+        summaryError.textContent = simulationError.textContent;
     }
 }
 
@@ -767,26 +776,21 @@ async function startSimulation() {
         document.querySelector('#file-request-form [aria-invalid="true"]')?.focus();
         return false;
     }
-    if (activeManagerTest && managerTestFinished) {
-        // Every completed scenario retry starts with a new engine/file system.
-        started = false;
-        savedInput = "";
-        clearManagerTestVerdict();
-    }
     const input = collectSimulationInput();
     const text = JSON.stringify(input);
     lockWorkloadEditing();
 
-    if (!started || savedInput !== text) {
-        const result = await sendRequest("start", input);
-        started = true;
-        savedInput = text;
-        showResults(result);
-    }
+    if (!started || savedInput !== text) await startWorkload(input);
 
     return true;
 }
 
+async function startWorkload(input) {
+    const result = await sendRequest("start", input);
+    started = true;
+    savedInput = JSON.stringify(input);
+    showResults(result);
+}
 
 // Run one step.
 async function stepSimulation() {
@@ -796,14 +800,14 @@ async function stepSimulation() {
     refreshSecuritySessionControls();
     updateManagerExportButtons();
     updateManagerTestButtons();
-    simulationError.textContent = "";
+    setSimulationError("");
 
     try {
         if (await startSimulation()) {
             showResults(await sendRequest("step"));
         }
     } catch (error) {
-        simulationError.textContent = error.message;
+        setSimulationError(error.message);
     } finally {
         busy = false;
         unlockWorkloadEditing();
@@ -822,7 +826,7 @@ async function runSimulation() {
     refreshSecuritySessionControls();
     updateManagerExportButtons();
     updateManagerTestButtons();
-    simulationError.textContent = "";
+    setSimulationError("");
 
     try {
         if (!await startSimulation()) return;
@@ -831,14 +835,15 @@ async function runSimulation() {
         document.getElementById("pause-button").disabled = false;
 
         while (running) {
-            const finished = showResults(await sendRequest("step"));
+            const result = await sendRequest("step");
+            const finished = showResults(result, running ? "In progress" : "Paused");
 
             if (finished) break;
 
             await new Promise(resolve => setTimeout(resolve, 200));
         }
     } catch (error) {
-        simulationError.textContent = error.message;
+        setSimulationError(error.message);
     } finally {
         running = false;
         busy = false;
@@ -855,7 +860,7 @@ async function runSimulation() {
 function pauseSimulation() {
     invalidateWorkloadImports();
     running = false;
-    simulationStatus.textContent += " | Paused";
+    if (resultsJson) setSnapshotStatus(JSON.parse(resultsJson).current_time, "Paused");
 }
 
 
@@ -871,21 +876,17 @@ async function resetSimulation() {
     refreshSecuritySessionControls();
     updateManagerExportButtons();
     updateManagerTestButtons();
-    simulationError.textContent = "";
+    setSimulationError("");
 
     try {
         if (started) {
-            showResults(await sendRequest("reset"));
-            if (activeManagerTest) {
-                // Reset still preserves files; the next scenario attempt is fresh.
-                started = false;
-                savedInput = "";
-            }
+            showResults(await sendRequest("reset"), "Reset");
+            clearManagerTestResults();
         } else {
-            simulationStatus.textContent = "Simulation not started.";
+            setSimulationStatus("Simulation not started.");
         }
     } catch (error) {
-        simulationError.textContent = error.message;
+        setSimulationError(error.message);
     } finally {
         busy = false;
         refreshSecuritySessionControls();
@@ -900,7 +901,7 @@ document.getElementById("run-button").onclick = runSimulation;
 document.getElementById("pause-button").onclick = pauseSimulation;
 document.getElementById("step-button").onclick = stepSimulation;
 document.getElementById("reset-button").onclick = resetSimulation;
-document.getElementById("export-results-button").onclick = exportResults;
+for (const button of snapshotDownloadButtons) button.onclick = exportResults;
 document.getElementById("security-config").addEventListener("input", function () {
     inputChanged();
     document.getElementById("security-config-error").textContent = "";
@@ -1173,7 +1174,7 @@ function renderFileManager(results) {
     const tbody = document.getElementById("file-activity-body");
     tbody.replaceChildren();
 
-    const events = (results.events || []).filter(function (event) {
+    const events = snapshotEvents(results).filter(function (event) {
         return event.manager === "file";
     });
     const latencySummary = document.getElementById("file-latency-summary");

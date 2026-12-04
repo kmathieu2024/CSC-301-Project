@@ -624,14 +624,15 @@ def test_submission_history_failure_rolls_back(
     original = DeviceManager._event
     failure = RuntimeError("request history failed")
 
-    def event(self, *args, **kwargs):
-        if args[2] == "device_request" and args[0].config.device_id == "disk":
+    def event(self, runtime, timestamp, event_type, *args, **kwargs):
+        if self is manager and event_type == "device_request" and runtime.config.device_id == "disk":
             if recorded:
-                original(self, *args, **kwargs)
+                original(self, runtime, timestamp, event_type, *args, **kwargs)
             raise failure
-        return original(self, *args, **kwargs)
+        return original(self, runtime, timestamp, event_type, *args, **kwargs)
 
     with monkeypatch.context() as patch:
+        # Keep the instance dictionary free of temporary method overrides.
         patch.setattr(DeviceManager, "_event", event)
         with pytest.raises(RuntimeError) as raised:
             manager.submit_request("P", spec(), timestamp)

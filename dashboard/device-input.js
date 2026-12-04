@@ -1,6 +1,5 @@
 // Accepted device inputs are independent of form drafts and simulation snapshots.
 const deviceField = id => document.getElementById(id);
-let deviceDemoLoading = false;
 let deviceEventEditIndex = -1;
 const deviceInvalidDrafts = new Set();
 
@@ -85,7 +84,7 @@ function clearDeviceDrafts() {
     deviceField("device-form").reset();
     deviceField("device-request-form").reset();
     clearDeviceEventDraft();
-    for (const id of ["device-config-error", "device-request-error", "device-demo-status"]) deviceField(id).textContent = "";
+    for (const id of ["device-config-error", "device-request-error"]) deviceField(id).textContent = "";
     updateDeviceType();
 }
 
@@ -185,21 +184,6 @@ for (const [button, form, error, update] of [
     deviceInvalidDrafts.delete(error);
     deviceField(error).textContent = "";
     update();
-};
-deviceField("load-device-demo").onclick = async () => {
-    if (busy || deviceDemoLoading) return;
-    deviceDemoLoading = true;
-    const generation = ++workloadImportGeneration;
-    deviceField("load-device-demo").disabled = true;
-    try {
-        const response = await fetch("device-demo.json");
-        if (!response.ok) throw new Error("Could not load device demonstration.");
-        const data = parseInputJson(await response.text());
-        if (busy) throw new Error("Pause the simulation before replacing its workload.");
-        await loadWorkload(data, generation);
-        deviceField("device-demo-status").textContent = "Loaded 3 devices and 12 requests. Use Run or Step in Process Manager.";
-    } catch (error) { deviceField("device-demo-status").textContent = error.message; }
-    finally { deviceDemoLoading = false; deviceField("load-device-demo").disabled = busy; }
 };
 
 

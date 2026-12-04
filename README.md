@@ -97,6 +97,8 @@ parallel computing suites together:
 python -m pytest tests/ test_parallel.py -v
 ```
 
+### Manager-specific test commands
+
 Run these commands separately to verify each manager. Process includes
 the scheduling engine's timing and blocking checks. Memory includes both
 direct manager and engine tests.
@@ -210,9 +212,9 @@ See docs/git_workflow.md for details.
 
 #### Reproduce the six-manager integration scenario
 
-1. Start Flask and open Process Manager. Use **Upload process file** to
-   select [six_manager_integration.json](test_data/milestone4/six_manager_integration.json).
-   Wait for validation to finish.
+1. Start Flask and open **Scenario Builder**. Select **Load Scenario** on
+   **Six-manager integration**, then **Open Simulation Controls**.
+   The library uses [six_manager_integration.json](test_data/milestone4/six_manager_integration.json).
 2. Select **Run**, wait for completion, and download the results.
 3. Check `current_time` for 6.0 and process P's `blocked_time` for 5.0.
    The shared `events` should contain all six manager names. The
@@ -816,20 +818,25 @@ python -m pytest -q tests/test_system_integration.py
 
 #### Manager test scenarios
 
-Memory Manager and File Manager each provide **Load Test Scenarios**. Loading
-replaces the workload and clears previous results without starting execution.
-Use Run or Step in Process Manager; an Expected / Actual / Pass-Fail table appears
-in the matching tab only after completion. Partial runs have no final verdict.
+Open **Testing Center** and select **Run Test** for Memory, File, or
+Six-manager Integration. Each test replaces the active workload and previous
+results, then runs in a fresh simulation. Testing Center shows the expected
+and actual values, the check statuses, and the outcome counts. Scenario Builder
+still loads the Memory and File samples for manual runs.
 
 The memory scenario expects 5 references, 2 hits, 3 faults, and 1 eviction with
 FIFO, 2 frames, and 4-byte pages. The file scenario creates `/demo/notes.txt`,
 writes and reads `Hello OS`, then deliberately reads `/missing.txt`; the reported
 missing-file error is an expected passing check.
 
-Reset clears the verdict. Repeating a completed scenario or running it after
-Reset starts a fresh simulation, so preserved files cannot affect its checks.
-Normal Reset behavior still preserves files. Accepted edits or imports leave
-test mode; ordinary workloads do not receive test verdicts.
+Reset and accepted workload changes clear the verdict. Normal Reset preserves
+files, while each new Testing Center attempt starts with a fresh file system.
+
+**Manager Unit Suites** runs the six [manager-specific pytest selections](#manager-specific-test-commands)
+from the dashboard. It uses the Flask server’s Python environment, runs one
+suite at a time with a 45-second limit, and leaves the active simulation and
+its exports intact. The suite report displays pytest counts and available
+diagnostics. Expected failures and unexpected passes have separate counts.
 
 ### Parallel computing
 
@@ -951,7 +958,6 @@ The Security and Network workspaces expose their implemented configuration and r
 The Parallel Computing dashboard supports FCFS performance
 comparisons across 1, 2, and 4 CPU cores. Advanced task scheduling and synchronization remain backend-only.
 
-The Scenario Builder, Testing Center, and Results pages still require further implementation.
 
 ### Port 5000 Troubleshooting
 
@@ -1162,20 +1168,9 @@ to export the entire displayed snapshot.
 
 ## Manager test scenarios
 
-Memory Manager and File Manager each provide **Load Test Scenario**. Loading
-replaces the workload and clears previous results without starting execution.
-Use Run or Step in Process Manager; an Expected / Actual / Pass-Fail table appears
-in the matching tab only after completion. Partial runs have no final verdict.
-
-The memory scenario expects 5 references, 2 hits, 3 faults, and 1 eviction with
-FIFO, 2 frames, and 4-byte pages. The file scenario creates `/demo/notes.txt`,
-writes and reads `Hello OS`, then deliberately reads `/missing.txt`; the reported
-missing-file error is an expected passing check.
-
-Reset clears the verdict. Repeating a completed scenario or running it after
-Reset starts a fresh simulation, so preserved files cannot affect its checks.
-Normal Reset behavior still preserves files. Accepted edits or imports leave
-test mode; ordinary workloads do not receive test verdicts.
+The [Testing Center workflows](#manager-test-scenarios) run the Memory, File,
+and Six-manager Integration checks. Use Scenario Builder if you want to load
+and edit the Memory or File sample before running it manually.
 
 ## FIFO vs. LRU comparison
 
@@ -1355,7 +1350,7 @@ Rejected imports preserve accepted inputs, results, and drafts.
 
 ### Deterministic demonstration and limitations
 
-Use **Load device demonstration** in Device Manager, or import
+In **Scenario Builder**, load **Device scheduling and failure**, or import
 [`test_data/milestone4/devices.json`](test_data/milestone4/devices.json).
 Its three devices and three processes submit 12 requests: 11 complete and one
 intentionally fails. Printer0 fails during active service at 1 and recovers at 2;
@@ -1795,8 +1790,8 @@ The existing full JSON results export includes Network results.
 
 ### Failure demonstration
 
-Load `test_data/milestone4/network_failure.json`, or select **Load network failure
-demonstration** in Network Manager, then Run from Process Manager. Expected
+In **Scenario Builder**, load **Network failure and rerouting**, or import
+`test_data/milestone4/network_failure.json`, then Run from Process Manager. Expected
 results and arithmetic are in
 [network_failure_expected.md](test_data/expected_results/network_failure_expected.md).
 With Security disabled or permitting both sends, AB fails at 0.5; the waiting

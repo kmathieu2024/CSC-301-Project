@@ -1,245 +1,191 @@
+import json
+
 import pytest
-import app as simulator_api
 from playwright.sync_api import expect
 
-from tests.test_dashboard import upload_json
+from tests.test_dashboard import enter_process, upload_json
+from tests.test_manager_exports import download, tab
 from tests.test_visualization import dashboard_url
 
 
-def tab(page, manager):
-    page.get_by_role("button", name=manager + " Manager", exact=True).click()
+def run_test(page, manager):
+    tab(page, "Testing Center")
+    page.locator(f"#{manager}-test-run").press("Enter")
 
 
-def load(page, url, manager):
-    page.goto(url)
-    tab(page, manager.title())
-    page.locator("#load-" + manager + "-test").click()
-    expect(page.locator(f"#{manager}-test-status")).to_contain_text("Scenario loaded.")
+def assert_outcomes(page, passed, failed=0, pending=0):
+    expect(page.locator(".active-page")).to_have_attribute("id", "testing")
+    expect(page.locator("#test-outcome-counts")).to_have_text(
+        f"Pass: {passed} · Fail: {failed} · Pending: {pending}"
+    )
+    for status, count in [("pass", passed), ("fail", failed), ("pending", pending)]:
+        expect(page.locator(f"#test-check-body td.test-{status}")).to_have_count(count)
+        segment = page.locator(f"#test-outcome-bar .test-{status}")
+        expect(segment).to_have_count(int(count > 0))
+        if count:
+            assert segment.evaluate("element => Number(element.style.flexGrow)") == count
 
 
-def run(page):
-    tab(page, "Process")
-    page.locator("#run-button").click()
-    expect(page.locator("#simulation-status")).to_contain_text("Completed")
-    page.wait_for_function("busy === false")
-
-
-@pytest.mark.parametrize("manager", ["memory", "file"])
-@pytest.mark.parametrize("control", ["run", "step"])
-def test_scenario_loads_without_start_and_passes_on_completion(page, dashboard_url, manager, control):
+@pytest.mark.parametrize("manager,count,time", [("memory", 4, 5), ("file", 9, 5), ("integration", 11, 6)])
+def test_testing_center_runs_fixture_and_exports_completed_snapshot(page, dashboard_url, manager, count, time):
     page.goto(dashboard_url)
-    accepted_engine = simulator_api.engine
+    assert page.locator("#load-memory-test, #load-file-test").count() == 0
     requests = []
-    page.on("request", lambda request: requests.append(request.url) if "/api/" in request.url else None)
-    tab(page, manager.title())
-    page.locator("#load-" + manager + "-test").click()
-    expect(page.locator(f"#{manager}-test-status")).to_contain_text("Scenario loaded.")
-    assert [url.rsplit("/", 1)[-1] for url in requests] == ["validate"]
-    assert simulator_api.engine is accepted_engine
-    expect(page.locator(f"#{manager}-test-results")).to_be_hidden()
-    expect(page.locator("#export-results-button")).to_be_disabled()
-    data = page.evaluate("collectSimulationInput()")
-    assert data["processes"][0]["burst_time"] == 5
-    if manager == "memory":
-        assert data["memory"] == {"enabled": True, "algorithm": "fifo", "frame_count": 2, "page_size": 4, "fault_latency": 0}
-        assert list(data["processes"][0]["memory_references"].values()) == [0, 4, 0, 8, 4]
-    else:
-        assert list(data["processes"][0]["file_requests"].values()) == ["MKDIR /demo", "CREATE /demo/notes.txt", 'WRITE /demo/notes.txt "Hello OS"', "READ /demo/notes.txt", "READ /missing.txt"]
-    responses = []
-    page.on("response", lambda response: responses.append(response) if response.url.endswith("/api/step") else None)
-    tab(page, "Process")
-    page.locator("#step-button").click()
-    page.wait_for_function("busy === false")
-    expect(page.locator(f"#{manager}-test-results")).to_be_hidden()
-    expect(page.locator(f"#{manager}-test-status")).not_to_contain_text("Pass:")
-    if control == "run":
-        run(page)
-    else:
-        page.locator("#step-button").click()
-        page.wait_for_function("busy === false")
-    tab(page, manager.title())
-    expect(page.locator(f"#{manager}-test-status")).to_have_text("Pass: all scenario checks passed.")
-    expect(page.locator(f"#{manager}-test-body .test-fail")).to_have_count(0)
-    snapshot = responses[-1].json()
-    if manager == "memory":
-        assert {key: snapshot["memory_metrics"][key] for key in ["references", "hits", "faults", "evictions"]} == {"references": 5, "hits": 2, "faults": 3, "evictions": 1}
-        expect(page.locator("#memory-test-body tr")).to_have_count(4)
-    else:
-        assert [e["outcome"] for e in snapshot["events"] if e["manager"] == "file"] == ["success"] * 4 + ["error"]
-        expect(page.locator("#file-tree-container")).to_contain_text("notes.txt")
+    page.on("request", lambda request: requests.append(request.url.rsplit("/", 1)[-1])
+            if "/api/" in request.url else None)
+    run_test(page, manager)
+    expect(page.locator("#test-status")).to_contain_text("Pass:")
+    assert requests == ["validate", "start", "run"]
+    assert_outcomes(page, count)
+    rows = page.locator("#test-check-body tr").evaluate_all(
+        "rows => rows.map(row => Array.from(row.cells, cell => cell.textContent))"
+    )
+    assert all(expected == actual for _, expected, actual, _ in rows)
+    if manager == "file":
+        assert ["Missing-file error reported", "true", "true", "Pass"] in rows
+    if manager == "integration":
+        assert ["Process P blocked time", "5", "5", "Pass"] in rows
+        assert ["Network packets delivered", "1", "1", "Pass"] in rows
+
+    tab(page, "Process Manager")
+    process_export = download(page, "#export-results-button", "simulation-results.json")
+    tab(page, "Results")
+    expect(page.locator("#run-summary-status")).to_have_text(f"Simulation time: {time} | Completed")
+    assert download(page, "#summary-export-results-button", "simulation-results.json") == process_export
+    assert json.loads(process_export)["current_time"] == time
 
 
-@pytest.mark.parametrize("manager", ["memory", "file"])
-def test_mismatched_completed_snapshot_shows_fail(page, dashboard_url, manager):
-    load(page, dashboard_url, manager)
+def test_file_retries_use_fresh_filesystem(page, dashboard_url):
+    page.goto(dashboard_url)
+    attempts = []
+    for _ in range(2):
+        with page.expect_response("**/api/start") as start:
+            run_test(page, "file")
+        assert not start.value.json()["file_tree"]["children"]
+        expect(page.locator("#test-status")).to_contain_text("Pass:")
+        assert_outcomes(page, 9)
+        attempts.append(page.locator("#test-check-body").inner_text())
+    assert attempts[0] == attempts[1]
+
+
+def test_mismatched_snapshot_is_failed_assertion_and_can_retry(page, dashboard_url):
+    page.goto(dashboard_url)
+
     def mismatch(route):
         response = route.fetch()
         snapshot = response.json()
-        if all(process["state"] == "TERMINATED" for process in snapshot["processes"]):
-            if manager == "memory":
-                snapshot["memory_metrics"]["evictions"] = 0
-            else:
-                for event in snapshot["events"]:
-                    if event["manager"] == "file" and event["action"] == "READ /missing.txt":
-                        event["outcome"] = "success"
+        snapshot["memory_metrics"]["evictions"] = 0
         route.fulfill(response=response, json=snapshot)
-    page.route("**/api/step", mismatch)
-    run(page)
-    tab(page, manager.title())
-    expect(page.locator(f"#{manager}-test-status")).to_contain_text("Fail:")
-    assert page.locator(f"#{manager}-test-body .test-fail").count() >= 1
+
+    page.route("**/api/run", mismatch)
+    run_test(page, "memory")
+    expect(page.locator("#test-status")).to_contain_text("Fail:")
+    expect(page.locator("#test-error")).to_be_empty()
+    assert_outcomes(page, 3, failed=1)
+    row = page.get_by_role("row").filter(has_text="evictions")
+    expect(row.get_by_role("cell")).to_have_text(["evictions", "1", "0", "Fail"])
+    page.unroute("**/api/run")
+    run_test(page, "memory")
+    expect(page.locator("#test-status")).to_contain_text("Pass:")
+    assert_outcomes(page, 4)
 
 
-def test_file_reset_and_completed_retries_start_fresh(page, dashboard_url):
-    load(page, dashboard_url, "file")
-    run(page)
-    tab(page, "File")
-    expect(page.locator("#file-test-status")).to_contain_text("Pass:")
-    tab(page, "Process")
-    with page.expect_response("**/api/reset") as response:
-        page.locator("#reset-button").click()
-    page.wait_for_function("busy === false")
-    assert response.value.json()["file_tree"]["children"][0]["name"] == "demo"
-    tab(page, "File")
-    expect(page.locator("#file-test-results")).to_be_hidden()
-    for _ in range(2):
-        with page.expect_request("**/api/start"):
-            run(page)
-        tab(page, "File")
-        expect(page.locator("#file-test-status")).to_contain_text("Pass:")
+@pytest.mark.parametrize("action,label", [("validate", "Load error"), ("run", "Execution error")])
+def test_request_errors_clear_counts_and_allow_retry(page, dashboard_url, action, label):
+    page.goto(dashboard_url)
+    run_test(page, "memory")
+    expect(page.locator("#test-status")).to_contain_text("Pass:")
+    page.route("**/api/" + action, lambda route: route.fulfill(
+        status=503, json={"error": "Test service unavailable"}
+    ))
+    run_test(page, "file")
+    expect(page.locator("#test-error")).to_contain_text(label + ": Test service unavailable")
+    expect(page.locator("#test-status")).to_be_empty()
+    expect(page.locator("#test-outcome-counts")).to_be_hidden()
+    expect(page.locator("#test-outcome-bar")).to_be_hidden()
+    expect(page.locator("#test-check-body tr")).to_have_count(0)
+    page.unroute("**/api/" + action)
+    run_test(page, "file")
+    expect(page.locator("#test-status")).to_contain_text("Pass:")
+    expect(page.locator("#test-error")).to_be_empty()
+    assert_outcomes(page, 9)
 
 
-@pytest.mark.parametrize("change", ["edit", "import", "reload"])
-def test_changes_clear_stale_verdict_and_rejections_preserve_it(page, dashboard_url, change):
-    load(page, dashboard_url, "memory")
-    run(page)
-    tab(page, "Memory")
-    expect(page.locator("#memory-test-status")).to_contain_text("Pass:")
-    tab(page, "Process")
-    upload_json(page, {"algorithm": "FCFS", "processes": []})
-    expect(page.locator("#process-error")).to_contain_text("Upload failed")
-    tab(page, "Memory")
-    expect(page.locator("#memory-test-status")).to_contain_text("Pass:")
-    if change == "edit":
-        page.locator("#memory-frame-count").fill("3")
-    elif change == "import":
-        tab(page, "Process")
-        upload_json(page, {"algorithm": "FCFS", "processes": [{"pid": "Ordinary", "arrival_time": 0, "burst_time": 1}]})
-        expect(page.locator("#upload-status")).to_contain_text("Loaded")
-    else:
-        tab(page, "File")
-        page.locator("#load-file-test").click()
-    expect(page.locator("#memory-test-results")).to_be_hidden()
-    expect(page.locator("#memory-test-status")).to_be_empty()
-    if change != "reload":
-        run(page)
-        expect(page.locator("#memory-test-status")).to_be_empty()
-        expect(page.locator("#file-test-status")).to_be_empty()
+def test_pending_counts_and_busy_controls_prevent_competing_test(page, dashboard_url):
+    page.goto(dashboard_url)
+    tab(page, "Testing Center")
+    expect(page.locator("#test-outcome-bar")).to_be_hidden()
+    expect(page.locator("#test-outcome-counts")).to_be_hidden()
+    pending = []
+    page.route("**/api/run", lambda route: pending.append(route))
+    with page.expect_request("**/api/run"):
+        run_test(page, "file")
+    assert_outcomes(page, 0, pending=9)
+    expect(page.locator("#test-results-title")).to_have_text("File test results")
+    for manager in ["memory", "file", "integration"]:
+        expect(page.locator(f"#{manager}-test-run")).to_be_disabled()
+    page.evaluate("runManagerTest('memory')")
+    assert len(pending) == 1
+    pending[0].continue_()
+    expect(page.locator("#test-status")).to_contain_text("Pass:")
+    assert_outcomes(page, 9)
+    expect(page.locator("#memory-test-run")).to_be_enabled()
 
 
-def test_load_buttons_disable_while_busy_and_replace_old_results(page, dashboard_url):
-    load(page, dashboard_url, "file")
-    tab(page, "Process")
-    page.locator("#run-button").click()
-    page.wait_for_function("running === true")
-    for manager in ["memory", "file"]:
-        expect(page.locator(f"#load-{manager}-test")).to_be_disabled()
-    expect(page.locator("#simulation-status")).to_contain_text("Completed")
-    page.wait_for_function("busy === false")
-    tab(page, "Memory")
-    page.locator("#load-memory-test").click()
-    expect(page.locator("#file-tree-container")).to_contain_text("Start a simulation")
+def test_newer_editor_draft_supersedes_pending_fixture_load(page, dashboard_url):
+    page.goto(dashboard_url)
+    pending = []
+    page.route("**/six-manager-demo.json", lambda route: pending.append(route))
+    with page.expect_request("**/six-manager-demo.json"):
+        run_test(page, "integration")
+    assert_outcomes(page, 0, pending=11)
+    tab(page, "Process Manager")
+    page.locator("#process-id").fill("New draft")
+    pending[0].continue_()
+    tab(page, "Testing Center")
+    expect(page.locator("#test-error")).to_contain_text("superseded")
+    expect(page.locator("#test-outcome-counts")).to_be_hidden()
+    expect(page.locator("#process-id")).to_have_value("New draft")
     expect(page.locator("#export-results-button")).to_be_disabled()
-    expect(page.locator("#memory-test-results")).to_be_hidden()
-
-
-
-def test_rejected_file_edit_and_inflight_request_preserve_test_state(page, dashboard_url):
-    load(page, dashboard_url, "file")
-    run(page)
-    tab(page, "File")
-    page.get_by_role("button", name="Edit file request P1 offset 0", exact=True).click()
-    page.locator("#file-request-command").fill(" ")
-    page.locator("#file-request-save").click()
-    expect(page.locator("#file-request-command-error")).not_to_be_empty()
-    expect(page.locator("#file-test-status")).to_contain_text("Pass:")
-    page.locator("#file-request-cancel").click()
-    expect(page.locator("#file-test-status")).to_contain_text("Pass:")
-    tab(page, "Process")
-    page.evaluate("""() => {
-        const original = window.fetch;
-        window.fetch = (...args) => new Promise(resolve => {
-            window.releaseScenarioRequest = () => resolve(original(...args));
-        });
-    }""")
-    page.locator("#reset-button").click()
-    expect(page.locator("#load-memory-test")).to_be_disabled()
-    expect(page.locator("#load-file-test")).to_be_disabled()
-    page.evaluate("releaseScenarioRequest()")
-    page.wait_for_function("busy === false")
-    expect(page.locator("#load-file-test")).to_be_enabled()
-    expect(page.locator("#file-test-results")).to_be_hidden()
-
 
 
 @pytest.mark.parametrize("manager", ["memory", "file"])
-@pytest.mark.parametrize("control", ["run", "step"])
-def test_loading_scenario_clears_invalid_add_request_draft(page, dashboard_url, manager, control):
-    from tests.test_dashboard import enter_process
-
+def test_fixture_clears_invalid_file_add_draft(page, dashboard_url, manager):
     page.goto(dashboard_url)
-    tab(page, "Process")
+    tab(page, "Process Manager")
     enter_process(page, burst="5")
-    tab(page, "File")
+    tab(page, "File Manager")
     page.locator("#file-request-offset").fill("0")
     page.locator("#file-request-command").fill(" ")
     page.locator("#file-request-save").click()
     expect(page.locator("#file-request-command-error")).not_to_be_empty()
-    expect(page.locator("#file-request-cancel")).to_be_hidden()  # Add draft, not Edit.
-    tab(page, manager.title())
-    page.locator(f"#load-{manager}-test").click()
+    run_test(page, manager)
+    expect(page.locator("#test-status")).to_contain_text("Pass:")
     expect(page.locator("#file-request-command-error")).to_be_empty()
-    expect(page.locator("#file-request-offset-error")).to_be_empty()
     expect(page.locator("#file-request-command")).to_have_value("")
     expect(page.locator("#file-request-offset")).to_have_value("")
-    expect(page.locator("#file-request-command")).not_to_have_attribute("aria-invalid", "true")
-    tab(page, "Process")
-    with page.expect_request("**/api/start"):
-        if control == "run":
-            run(page)
-        else:
-            with page.expect_response("**/api/step") as first_step:
-                page.locator("#step-button").click()
-            assert first_step.value.status == 200
-            page.wait_for_function("busy === false")
-    if control == "step":
-        with page.expect_response("**/api/step") as second_step:
-            page.locator("#step-button").click()
-        assert second_step.value.status == 200
-        page.wait_for_function("busy === false")
-    tab(page, manager.title())
-    expect(page.locator(f"#{manager}-test-status")).to_have_text("Pass: all scenario checks passed.")
 
 
-def test_valid_import_clears_add_draft_but_rejected_import_preserves_it(page, dashboard_url):
-    load(page, dashboard_url, "file")
-    run(page)
-    before_results = page.evaluate("resultsJson")
-    tab(page, "File")
+def test_rejected_edit_preserves_verdict_and_accepted_upload_clears_it(page, dashboard_url):
+    page.goto(dashboard_url)
+    run_test(page, "file")
+    expect(page.locator("#test-status")).to_contain_text("Pass:")
+    tab(page, "File Manager")
     page.locator("#file-request-offset").fill("5")
     page.locator("#file-request-command").fill(" ")
     page.locator("#file-request-save").click()
     expect(page.locator("#file-request-offset-error")).not_to_be_empty()
-    tab(page, "Process")
+    before = page.evaluate("resultsJson")
+    tab(page, "Process Manager")
     upload_json(page, {"algorithm": "FCFS", "processes": []})
     expect(page.locator("#process-error")).to_contain_text("Upload failed")
     expect(page.locator("#file-request-offset")).to_have_value("5")
     expect(page.locator("#file-request-command")).to_have_value(" ")
-    expect(page.locator("#file-request-command-error")).not_to_be_empty()
-    assert page.evaluate("resultsJson") == before_results
+    assert page.evaluate("resultsJson") == before
+    expect(page.locator("#test-status")).to_contain_text("Pass:")
     upload_json(page, {"algorithm": "FCFS", "processes": [{"pid": "P1", "arrival_time": 0, "burst_time": 1}]})
     expect(page.locator("#upload-status")).to_contain_text("Loaded")
     expect(page.locator("#file-request-command-error")).to_be_empty()
     expect(page.locator("#file-request-offset")).to_have_value("")
-    with page.expect_request("**/api/start"):
-        run(page)
+    expect(page.locator("#test-status")).to_have_text("Choose a test to begin.")
+    expect(page.locator("#test-outcome-counts")).to_be_hidden()

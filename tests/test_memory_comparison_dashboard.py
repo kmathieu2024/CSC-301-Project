@@ -63,6 +63,7 @@ def test_failed_comparison_clears_old_results_and_allows_retry(page, dashboard_u
     expect(page.locator("#comparison-error")).to_contain_text("Comparison failed:")
     expect(page.locator("#comparison-error")).to_contain_text("Invalid trace" if status == 400 else "Unavailable")
     expect(page.locator("#comparison-results")).to_be_hidden()
+    expect(page.locator("#comparison-chart .comparison-bar")).to_have_count(0)
     expect(page.locator("#compare-memory")).to_be_enabled()
     page.unroute("**/api/memory/compare")
     compare(page)
@@ -71,7 +72,9 @@ def test_failed_comparison_clears_old_results_and_allows_retry(page, dashboard_u
 
 def test_comparison_preserves_paused_simulation_and_exports(page, dashboard_url):
     open_comparison(page, dashboard_url)
-    page.locator("#load-memory-test").click()
+    page.get_by_role("button", name="Scenario Builder", exact=True).click()
+    page.locator("#load-memory-scenario").click()
+    expect(page.locator("#scenario-load-status")).to_contain_text("Loaded Memory replacement")
     page.get_by_role("button", name="Process Manager", exact=True).click()
     page.locator("#algorithm").select_option("RR")
     page.locator("#time-quantum").fill("1")
