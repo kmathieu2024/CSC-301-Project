@@ -350,108 +350,10 @@ def test_synchronization_contention_matches_waiting():
     )
 
 
-def test_pending_network_events_after_cpu_completion():
-    result = run_workload([
-        {
-            "task_id": "A",
-            "parent_job_id": "J1",
-            "arrival_time": 0,
-            "burst_time": 2,
-            "manager_requests": {
-                "network": {
-                    "nodes": [
-                        {"node_id": "a"},
-                        {"node_id": "b"}
-                    ],
-                    "links": [{
-                        "link_id": "ab",
-                        "source": "a",
-                        "destination": "b",
-                        "bandwidth_bytes_per_time_unit": 100,
-                        "propagation_delay": 1,
-                        "queue_capacity_packets": 4
-                    }],
-                    "events": [
-                        {
-                            "timestamp": 20,
-                            "action": "LINK_DOWN",
-                            "link_id": "ab"
-                        },
-                        {
-                            "timestamp": 25,
-                            "action": "LINK_UP",
-                            "link_id": "ab"
-                        }
-                    ]
-                }
-            }
-        }
-    ])
-
-    assert result["cpu_completion_time"] == 4
-    assert result["makespan"] == 25
-    assert result["manager_drain_time"] == 21
 
 
-def test_parallel_process_event_logging():
-    result = run_workload([
-        {
-            "task_id": "A",
-            "parent_job_id": "J1",
-            "arrival_time": 0,
-            "burst_time": 2
-        }
-    ])
-
-    events = [
-        event for event in result["manager_timeline"]
-        if event["manager"] == "process"
-    ]
-
-    assert any(
-        event["event_type"] == "dispatch"
-        for event in events
-    )
-
-    assert any(
-        event["event_type"] == "completion"
-        for event in events
-    )
 
 
-def test_synchronization_contention_matches_waiting():
-    with app.test_client() as client:
-        response = client.post("/api/parallel/tasks", json={
-            "core_count": 2,
-            "tasks": [
-                {
-                    "task_id": "A",
-                    "parent_job_id": "J1",
-                    "arrival_time": 0,
-                    "burst_time": 4,
-                    "required_resource": "lock"
-                },
-                {
-                    "task_id": "B",
-                    "parent_job_id": "J1",
-                    "arrival_time": 0,
-                    "burst_time": 4,
-                    "required_resource": "lock"
-                }
-            ],
-            "resources": {
-                "lock": {"type": "mutex"}
-            }
-        })
-
-    assert response.status_code == 200
-    result = response.get_json()
-
-    assert result["synchronization_wait_time"] > 0
-    assert (
-        result["synchronization_contention_time"]
-        == result["synchronization_wait_time"]
-    )
 
 
 def test_final_parallel_acceptance():
@@ -509,3 +411,34 @@ def test_final_parallel_acceptance():
         "process", "memory", "file",
         "device", "security", "network"
     }
+
+
+def test_manager_delay_attributed_before_core_migration():
+    result = run_workload([
+        {
+            "task_id": "A",
+            "parent_job_id": "J1",
+            "arrival_time": 0,
+            "burst_time": 2,
+        },
+        {
+            "task_id": "B",
+            "parent_job_id": "J1",
+            "arrival_time": 0,
+            "burst_time": 4,
+            "manager_requests": {
+                "process": {
+                    "blocking_requests": {"0": 5}
+                }
+            }
+        }
+    ], cores=2)
+
+    tasks = {
+        task["task_id"]: task
+        for task in result["task_states"]
+    }
+
+    assert tasks["B"]["assigned_core"] == 0
+    assert result["core_manager_delay"] == [0, 5]
+    assert sum(result["core_manager_delay"]) == result["manager_service_time"]

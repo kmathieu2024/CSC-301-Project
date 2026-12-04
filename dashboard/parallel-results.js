@@ -294,6 +294,7 @@ parallelDemoButton.addEventListener("click", async () => {
 taskRun.addEventListener("click", async () => {
     clearAdvancedParallelResults();
     taskRun.disabled = true;
+    taskInput.disabled = true;
     parallelUpload.disabled = true;
     parallelReset.disabled = true;
     parallelDemoButton.disabled = true;
@@ -667,6 +668,7 @@ workload.tasks.forEach(task => {
         taskStatus.textContent = `Error: ${error.message}`;
     } finally {
         taskRun.disabled = false;
+        taskInput.disabled = false;
         parallelUpload.disabled = false;
         parallelReset.disabled = false;
         parallelDemoButton.disabled = false;
@@ -877,9 +879,13 @@ workload.tasks.forEach(task => {
             if (resource) {
                 task.required_resource = resource;
                 data.resources ||= {};
-                data.resources[resource] ||= {
-                    type: fields.get("resource_type")
-                };
+                const resourceType = fields.get("resource_type");
+
+                if (data.resources[resource]?.type !== resourceType) {
+                    data.resources[resource] = {
+                        type: resourceType
+                    };
+                }
             } else {
                 delete task.required_resource;
             }
@@ -910,8 +916,11 @@ workload.tasks.forEach(task => {
         .addEventListener("click", resetForm);
 
     taskInput.addEventListener("input", () => {
+        clearAdvancedParallelResults();
         resetForm();
         render();
+        taskStatus.textContent =
+            "Configuration changed. Run simulation to refresh results.";
     });
 
     render();

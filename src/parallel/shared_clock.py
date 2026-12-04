@@ -43,6 +43,15 @@ def run_shared_clock(sim, engine, ProcessState):
     busy = [0] * sim.core_count
     useful = [0] * sim.core_count
     manager_delay = [0] * sim.core_count
+    accounted_delay = {task.task_id: 0 for task in ordered}
+
+    def account_manager_delay(task, process):
+        delta = process.blocked_time - accounted_delay[task.task_id]
+
+        if delta:
+            manager_delay[task.assigned_core] += delta
+
+        accounted_delay[task.task_id] = process.blocked_time
 
     total_overhead = 0
     sync_contention = 0
@@ -286,6 +295,9 @@ def run_shared_clock(sim, engine, ProcessState):
                     process.state = ProcessState.RUNNING
                     engine.log(process, "dispatch", "start", old_state)
                     task.state = ProcessState.RUNNING
+                    if pid in started:
+                        account_manager_delay(task, process)
+
                     task.assigned_core = core
 
                     if pid not in started:
@@ -497,7 +509,7 @@ def run_shared_clock(sim, engine, ProcessState):
 
     for task in ordered:
         process = processes[task.task_id]
-        manager_delay[task.assigned_core] += process.blocked_time
+        account_manager_delay(task, process)
 
         if task.manager_requests:
             manager_events.append({
