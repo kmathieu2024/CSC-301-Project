@@ -98,8 +98,10 @@ def run_shared_clock(sim, engine, ProcessState):
         task.remaining_time = 0
         task.completion_time = now
 
+        old_state = process.state
         process.state = ProcessState.TERMINATED
         process.completion_time = now
+        engine.log(process, "completion", "terminate", old_state)
         process.turnaround_time = now - process.arrival_time
         process.waiting_time = (
             process.turnaround_time
@@ -280,7 +282,9 @@ def run_shared_clock(sim, engine, ProcessState):
 
                     engine.scheduler.on_dispatch(process, now)
 
+                    old_state = process.state
                     process.state = ProcessState.RUNNING
+                    engine.log(process, "dispatch", "start", old_state)
                     task.state = ProcessState.RUNNING
                     task.assigned_core = core
 
@@ -365,6 +369,22 @@ def run_shared_clock(sim, engine, ProcessState):
                 process, address
             )
 
+            engine.events.append({
+                "timestamp": now,
+                "manager": "memory",
+                "event_type": "page_fault" if translation.fault else "page_hit",
+                "entity_id": process.pid,
+                "action": "reference",
+                "previous_state": process.state.value,
+                "new_state": process.state.value,
+                "outcome": "success",
+                "duration": translation.latency,
+                "message": "",
+                "scenario_id": engine.scenario_id,
+                "address": address,
+                "frame": translation.frame,
+            })
+
             wait = now - requested
             duration = 1 + translation.latency
 
@@ -419,10 +439,59 @@ def run_shared_clock(sim, engine, ProcessState):
 
         engine.advance_time(min(upcoming) - now)
 
+    # Record CPU completion separately from manager completion.
+    cpu_completion_time = engine.current_time
+
+    # Drain live manager operations and scheduled lifecycle events.
+    while engine._has_device_work() or engine._has_network_work():
+        engine.check_arrivals()
+
+        if not (engine._has_device_work() or engine._has_network_work()):
+            break
+
+        if not engine.event_queue:
+            raise RuntimeError("Pending manager work has no scheduled event")
+
+        next_time = engine.event_queue[0][0]
+        engine.advance_time(next_time - engine.current_time)
+
     makespan = engine.current_time
     engine.timeline = timeline
 
     snapshot = engine.results()
+
+    waiting_since = {}
+    synchronization_wait = 0
+
+    for event in sync_events:
+        pid = event["task_id"]
+
+        if event["action"] == "blocked":
+            waiting_since[pid] = event["time"]
+
+        elif event["action"] == "woken":
+            if pid in waiting_since:
+                synchronization_wait += (
+                    event["time"] - waiting_since.pop(pid)
+                )
+
+    shared_manager_results = {
+        key: snapshot.get(key)
+        for key in (
+            "file_tree",
+            "file_storage_used",
+            "security_events",
+            "device_outcomes",
+            "device_requests",
+            "device_metrics",
+            "device_timeline",
+            "devices",
+            "network_outcomes",
+            "network_metrics",
+            "memory_frames",
+            "memory_occupancy_history",
+        )
+    }
 
     manager_events = []
 
@@ -435,16 +504,25 @@ def run_shared_clock(sim, engine, ProcessState):
                 "task_id": task.task_id,
                 "time": task.start_time,
                 "latency": process.blocked_time,
-                "file_tree": snapshot.get("file_tree"),
-                "security_events": snapshot.get(
-                    "security_events", []
-                ),
-                "device_outcomes": snapshot.get(
-                    "device_outcomes", {}
-                ),
-                "network_outcomes": snapshot.get(
-                    "network_outcomes", {}
-                ),
+                "device_outcomes": {
+                    key: value
+                    for key, value in snapshot.get(
+                        "device_outcomes", {}
+                    ).items()
+                    if value.get("pid") == task.task_id
+                },
+                "network_outcomes": {
+                    key: value
+                    for key, value in snapshot.get(
+                        "network_outcomes", {}
+                    ).items()
+                    if value.get("pid") == task.task_id
+                },
+                "file_events": [
+                    event for event in engine.events
+                    if event["manager"] == "file"
+                    and event["entity_id"] == task.task_id
+                ],
                 "manager_scope": "shared_clock",
             })
 
@@ -452,6 +530,8 @@ def run_shared_clock(sim, engine, ProcessState):
         "core_count": sim.core_count,
         "policy": sim.policy,
         "makespan": makespan,
+        "cpu_completion_time": cpu_completion_time,
+        "manager_drain_time": makespan - cpu_completion_time,
         "throughput": len(ordered) / makespan,
         "timeline": sorted(
             timeline,
@@ -464,6 +544,7 @@ def run_shared_clock(sim, engine, ProcessState):
         "memory_bus_policy": "FIFO",
         "memory_bus_service_time": 1,
         "manager_events": manager_events,
+        "shared_manager_results": shared_manager_results,
         "manager_timing_model": "shared_clock",
         "manager_service_time": sum(
             p.blocked_time for p in processes.values()
@@ -471,7 +552,8 @@ def run_shared_clock(sim, engine, ProcessState):
         "core_manager_delay": manager_delay,
         "total_overhead": total_overhead,
         "memory_contention_time": memory_contention,
-        "synchronization_contention_time": sync_contention,
+        "synchronization_contention_time": synchronization_wait,
+        "synchronization_contention_overhead": sync_contention,
         "memory_metrics": (
             engine.memory_manager.metrics()
             if engine.memory_manager else {}

@@ -207,3 +207,305 @@ def test_active_dashboard_simulation_is_unchanged(monkeypatch):
 
     assert app_module.engine is active
     assert active.results() == before
+
+
+def test_pending_device_events_after_cpu_completion():
+    result = run_workload([
+        {
+            "task_id": "A",
+            "parent_job_id": "J1",
+            "arrival_time": 0,
+            "burst_time": 2,
+            "manager_requests": {
+                "devices": [
+                    {
+                        "device_id": "keyboard",
+                        "device_type": "KEYBOARD",
+                        "default_service_time": 1
+                    }
+                ],
+                "device_events": [
+                    {
+                        "timestamp": 20,
+                        "action": "DEVICE_FAIL",
+                        "device_id": "keyboard",
+                        "reason": "Test failure"
+                    },
+                    {
+                        "timestamp": 25,
+                        "action": "DEVICE_RECOVER",
+                        "device_id": "keyboard"
+                    }
+                ]
+            }
+        }
+    ])
+
+    assert result["cpu_completion_time"] == 4
+    assert result["makespan"] == 25
+    assert result["manager_drain_time"] == 21
+
+
+def test_pending_network_events_after_cpu_completion():
+    result = run_workload([
+        {
+            "task_id": "A",
+            "parent_job_id": "J1",
+            "arrival_time": 0,
+            "burst_time": 2,
+            "manager_requests": {
+                "network": {
+                    "nodes": [
+                        {"node_id": "a"},
+                        {"node_id": "b"}
+                    ],
+                    "links": [{
+                        "link_id": "ab",
+                        "source": "a",
+                        "destination": "b",
+                        "bandwidth_bytes_per_time_unit": 100,
+                        "propagation_delay": 1,
+                        "queue_capacity_packets": 4
+                    }],
+                    "events": [
+                        {
+                            "timestamp": 20,
+                            "action": "LINK_DOWN",
+                            "link_id": "ab"
+                        },
+                        {
+                            "timestamp": 25,
+                            "action": "LINK_UP",
+                            "link_id": "ab"
+                        }
+                    ]
+                }
+            }
+        }
+    ])
+
+    assert result["cpu_completion_time"] == 4
+    assert result["makespan"] == 25
+    assert result["manager_drain_time"] == 21
+
+
+def test_parallel_process_event_logging():
+    result = run_workload([
+        {
+            "task_id": "A",
+            "parent_job_id": "J1",
+            "arrival_time": 0,
+            "burst_time": 2
+        }
+    ])
+
+    events = [
+        event for event in result["manager_timeline"]
+        if event["manager"] == "process"
+    ]
+
+    assert any(
+        event["event_type"] == "dispatch"
+        for event in events
+    )
+
+    assert any(
+        event["event_type"] == "completion"
+        for event in events
+    )
+
+
+def test_synchronization_contention_matches_waiting():
+    with app.test_client() as client:
+        response = client.post("/api/parallel/tasks", json={
+            "core_count": 2,
+            "tasks": [
+                {
+                    "task_id": "A",
+                    "parent_job_id": "J1",
+                    "arrival_time": 0,
+                    "burst_time": 4,
+                    "required_resource": "lock"
+                },
+                {
+                    "task_id": "B",
+                    "parent_job_id": "J1",
+                    "arrival_time": 0,
+                    "burst_time": 4,
+                    "required_resource": "lock"
+                }
+            ],
+            "resources": {
+                "lock": {"type": "mutex"}
+            }
+        })
+
+    assert response.status_code == 200
+    result = response.get_json()
+
+    assert result["synchronization_wait_time"] > 0
+    assert (
+        result["synchronization_contention_time"]
+        == result["synchronization_wait_time"]
+    )
+
+
+def test_pending_network_events_after_cpu_completion():
+    result = run_workload([
+        {
+            "task_id": "A",
+            "parent_job_id": "J1",
+            "arrival_time": 0,
+            "burst_time": 2,
+            "manager_requests": {
+                "network": {
+                    "nodes": [
+                        {"node_id": "a"},
+                        {"node_id": "b"}
+                    ],
+                    "links": [{
+                        "link_id": "ab",
+                        "source": "a",
+                        "destination": "b",
+                        "bandwidth_bytes_per_time_unit": 100,
+                        "propagation_delay": 1,
+                        "queue_capacity_packets": 4
+                    }],
+                    "events": [
+                        {
+                            "timestamp": 20,
+                            "action": "LINK_DOWN",
+                            "link_id": "ab"
+                        },
+                        {
+                            "timestamp": 25,
+                            "action": "LINK_UP",
+                            "link_id": "ab"
+                        }
+                    ]
+                }
+            }
+        }
+    ])
+
+    assert result["cpu_completion_time"] == 4
+    assert result["makespan"] == 25
+    assert result["manager_drain_time"] == 21
+
+
+def test_parallel_process_event_logging():
+    result = run_workload([
+        {
+            "task_id": "A",
+            "parent_job_id": "J1",
+            "arrival_time": 0,
+            "burst_time": 2
+        }
+    ])
+
+    events = [
+        event for event in result["manager_timeline"]
+        if event["manager"] == "process"
+    ]
+
+    assert any(
+        event["event_type"] == "dispatch"
+        for event in events
+    )
+
+    assert any(
+        event["event_type"] == "completion"
+        for event in events
+    )
+
+
+def test_synchronization_contention_matches_waiting():
+    with app.test_client() as client:
+        response = client.post("/api/parallel/tasks", json={
+            "core_count": 2,
+            "tasks": [
+                {
+                    "task_id": "A",
+                    "parent_job_id": "J1",
+                    "arrival_time": 0,
+                    "burst_time": 4,
+                    "required_resource": "lock"
+                },
+                {
+                    "task_id": "B",
+                    "parent_job_id": "J1",
+                    "arrival_time": 0,
+                    "burst_time": 4,
+                    "required_resource": "lock"
+                }
+            ],
+            "resources": {
+                "lock": {"type": "mutex"}
+            }
+        })
+
+    assert response.status_code == 200
+    result = response.get_json()
+
+    assert result["synchronization_wait_time"] > 0
+    assert (
+        result["synchronization_contention_time"]
+        == result["synchronization_wait_time"]
+    )
+
+
+def test_final_parallel_acceptance():
+    import json
+    from pathlib import Path
+
+    scenario = json.loads(
+        Path("test_data/milestone4/parallel_acceptance.json").read_text()
+    )
+
+    with app.test_client() as client:
+        response = client.post("/api/parallel/tasks", json=scenario)
+
+    assert response.status_code == 200, response.get_json()
+
+    result = response.get_json()
+    shared = result["shared_manager_results"]
+
+    assert all(
+        task["state"] == "TERMINATED"
+        for task in result["task_states"]
+    )
+
+    assert any(
+        event["outcome"] == "denied"
+        for event in shared["security_events"]
+    )
+
+    assert any(
+        event["event_type"] == "device_failure"
+        for event in result["manager_timeline"]
+    )
+
+    assert shared["devices"]["keyboard"]["state"] == "IDLE"
+
+    assert any(
+        item["outcome"] == "FAILED"
+        for item in shared["device_outcomes"].values()
+    )
+
+    assert any(
+        item["outcome"] == "DELIVERED"
+        for item in shared["network_outcomes"].values()
+    )
+
+    assert all(
+        frame["pid"] is None
+        for frame in shared["memory_frames"]
+    )
+
+    assert {
+        event["manager"]
+        for event in result["manager_timeline"]
+    } >= {
+        "process", "memory", "file",
+        "device", "security", "network"
+    }

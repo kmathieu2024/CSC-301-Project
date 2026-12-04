@@ -719,3 +719,40 @@ input[aria-invalid="true"] {
     font-family: monospace;
     padding: 12px;
 }
+.parallel-task-editor {
+    margin: 20px 0;
+}
+
+.parallel-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 16px;
+    margin-bottom: 16px;
+}
+
+.parallel-fields label {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.parallel-fields input,
+.parallel-fields select {
+    padding: 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.parallel-task-editor table {
+    margin-top: 16px;
+}
+
+.parallel-task-editor td button {
+    margin: 3px;
+}
+
+#parallel-task-input {
+    margin-top: 12px;
+}

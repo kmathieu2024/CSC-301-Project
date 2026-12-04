@@ -34,7 +34,7 @@ def test_parallel_manager_requests():
     event = result["manager_events"][0]
 
     assert event["latency"] > 0
-    assert event["file_tree"] is not None
-    assert event["security_events"]
+    assert result["shared_manager_results"]["file_tree"] is not None
+    assert result["shared_manager_results"]["security_events"]
     assert event["device_outcomes"]
     assert event["network_outcomes"]

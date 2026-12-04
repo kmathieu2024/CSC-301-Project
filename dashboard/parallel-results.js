@@ -128,6 +128,8 @@ function parallelOutputNotice(container) {
 }
 
 function clearAdvancedParallelResults() {
+    latestParallelResult = null;
+    parallelExport.disabled = true;
     [
         "parallel-task-metrics",
         "parallel-gantt",
@@ -141,8 +143,115 @@ function clearAdvancedParallelResults() {
     });
 }
 
+
+let latestParallelResult = null;
+
+const parallelControls = document.createElement("div");
+parallelControls.style.display = "flex";
+parallelControls.style.flexWrap = "wrap";
+parallelControls.style.gap = "12px";
+parallelControls.style.margin = "12px 0";
+
+const parallelUpload = document.createElement("input");
+parallelUpload.type = "file";
+parallelUpload.accept = ".json,application/json";
+parallelUpload.id = "parallel-workload-upload";
+
+const uploadLabel = document.createElement("label");
+uploadLabel.htmlFor = parallelUpload.id;
+uploadLabel.textContent = "Upload Parallel Workload";
+
+const parallelExport = document.createElement("button");
+parallelExport.type = "button";
+parallelExport.className = "primary";
+parallelExport.textContent = "Export Parallel Results";
+parallelExport.disabled = true;
+
+const parallelReset = document.createElement("button");
+parallelReset.type = "button";
+parallelReset.className = "memory-secondary";
+parallelReset.textContent = "Reset Results";
+
+parallelControls.append(
+    uploadLabel,
+    parallelUpload,
+    parallelExport,
+    parallelReset
+);
+
+taskInput.before(parallelControls);
+
+parallelUpload.addEventListener("change", async () => {
+    if (taskRun.disabled) return;
+
+    try {
+        const file = parallelUpload.files[0];
+        if (!file) return;
+
+        const data = JSON.parse(await file.text());
+
+        if (!Array.isArray(data.tasks) || !data.tasks.length) {
+            throw new Error("Workload must contain a nonempty tasks array.");
+        }
+
+        if (data.core_count !== undefined &&
+            ![1, 2, 4].includes(data.core_count)) {
+            throw new Error("Core count must be 1, 2 or 4.");
+        }
+
+        if (data.policy !== undefined &&
+            !["global", "partitioned"].includes(data.policy)) {
+            throw new Error("Invalid scheduling policy.");
+        }
+
+        clearAdvancedParallelResults();
+
+        taskInput.value = JSON.stringify(data, null, 4);
+        taskInput.dispatchEvent(new Event("input"));
+
+        if (data.core_count) {
+            document.getElementById("parallel-core-count").value =
+                data.core_count;
+        }
+
+        if (data.policy) {
+            document.getElementById("parallel-policy").value =
+                data.policy;
+        }
+
+        taskStatus.textContent = "Parallel workload loaded.";
+    } catch (error) {
+        taskStatus.textContent = `Upload error: ${error.message}`;
+    } finally {
+        parallelUpload.value = "";
+    }
+});
+
+parallelExport.addEventListener("click", () => {
+    if (!latestParallelResult) return;
+
+    const blob = new Blob(
+        [JSON.stringify(latestParallelResult, null, 2)],
+        {type: "application/json"}
+    );
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "parallel-results.json";
+    link.click();
+    URL.revokeObjectURL(url);
+});
+
+parallelReset.addEventListener("click", () => {
+    if (taskRun.disabled) return;
+    clearAdvancedParallelResults();
+    taskStatus.textContent = "Parallel results cleared.";
+});
+
 const parallelDemoButton = document.createElement("button");
 parallelDemoButton.type = "button";
+parallelDemoButton.className = "primary";
 parallelDemoButton.id = "parallel-demo-load";
 parallelDemoButton.textContent = "Load Integrated Parallel Scenario";
 
@@ -161,6 +270,7 @@ parallelDemoButton.addEventListener("click", async () => {
         }
 
         taskInput.value = JSON.stringify(data, null, 4);
+        taskInput.dispatchEvent(new Event("input"));
 
         if (data.core_count) {
             document.getElementById("parallel-core-count").value =
@@ -184,6 +294,9 @@ parallelDemoButton.addEventListener("click", async () => {
 taskRun.addEventListener("click", async () => {
     clearAdvancedParallelResults();
     taskRun.disabled = true;
+    parallelUpload.disabled = true;
+    parallelReset.disabled = true;
+    parallelDemoButton.disabled = true;
     taskStatus.textContent = "Running simulation...";
 
     try {
@@ -211,6 +324,8 @@ taskRun.addEventListener("click", async () => {
         parallelOutput("parallel-task-metrics", [
     `Sequential Time: ${result.sequential_time}`,
     `Parallel Time: ${result.parallel_time}`,
+    `CPU Completion: ${result.cpu_completion_time}`,
+    `Pending Manager Completion Time: ${result.manager_drain_time}`,
     `Throughput: ${result.throughput.toFixed(3)}`,
     `Speedup: ${result.speedup.toFixed(2)}x`,
     `Efficiency: ${result.efficiency.toFixed(2)}%`,
@@ -241,18 +356,98 @@ taskRun.addEventListener("click", async () => {
         }
 
 
-        for (const event of result.manager_events || []) {
-            const details = document.createElement("pre");
+        function appendTable(title, headers, rows) {
+            const heading = document.createElement("h3");
+            heading.textContent = title;
 
-            details.style.whiteSpace = "pre-wrap";
+            const wrapper = document.createElement("div");
+            wrapper.className = "table-container";
 
-            details.textContent =
-                `Manager Results: ${event.task_id}\n` +
-                JSON.stringify(event, null, 2);
+            const table = document.createElement("table");
+            const header = table.createTHead().insertRow();
 
-            metrics.appendChild(details);
+            for (const label of headers) {
+                const th = document.createElement("th");
+                th.scope = "col";
+                th.textContent = label;
+                header.appendChild(th);
+            }
+
+            const body = table.createTBody();
+
+            for (const values of rows) {
+                const row = body.insertRow();
+
+                for (const value of values) {
+                    row.insertCell().textContent = value ?? "—";
+                }
+            }
+
+            wrapper.appendChild(table);
+            metrics.append(heading, wrapper);
         }
 
+        appendTable(
+            "Task-Specific Manager Results",
+            ["Task", "Blocked Time", "Device Outcomes",
+             "Network Outcomes", "File Operations"],
+            (result.manager_events || []).map(event => [
+                event.task_id,
+                event.latency,
+                Object.keys(event.device_outcomes || {}).length,
+                Object.keys(event.network_outcomes || {}).length,
+                (event.file_events || []).length
+            ])
+        );
+
+        const shared = result.shared_manager_results || {};
+
+        appendTable(
+            "Shared Device Outcomes",
+            ["Task", "Device", "Outcome", "Time"],
+            Object.values(shared.device_outcomes || {}).map(item => [
+                item.pid,
+                item.device_id,
+                item.outcome,
+                item.timestamp
+            ])
+        );
+
+        appendTable(
+            "Shared Network Outcomes",
+            ["Task", "Packet", "Outcome", "Time"],
+            Object.values(shared.network_outcomes || {}).map(item => [
+                item.pid,
+                item.packet_id,
+                item.outcome,
+                item.timestamp
+            ])
+        );
+
+        appendTable(
+            "Shared File Operations",
+            ["Time", "Task", "Action", "Outcome", "Message"],
+            (result.manager_timeline || [])
+                .filter(event => event.manager === "file")
+                .map(event => [
+                    event.timestamp,
+                    event.entity_id,
+                    event.action,
+                    event.outcome,
+                    event.message
+                ])
+        );
+
+        const sharedDetails = document.createElement("details");
+        const summary = document.createElement("summary");
+        summary.textContent = "Complete Shared Manager State";
+
+        const details = document.createElement("pre");
+        details.style.whiteSpace = "pre-wrap";
+        details.textContent = JSON.stringify(shared, null, 2);
+
+        sharedDetails.append(summary, details);
+        metrics.appendChild(sharedDetails);
 
         if (result.memory_metrics) {
             const memorySummary = document.createElement("p");
@@ -275,7 +470,7 @@ taskRun.addEventListener("click", async () => {
             Math.max(1, result.total_overhead), " units");
 
 
-        parallelBar(metrics, "Synchronization Contention",
+        parallelBar(metrics, "Synchronization Contention (Waiting Time)",
             result.synchronization_contention_time,
             Math.max(1, result.total_overhead), " units");
 
@@ -410,6 +605,7 @@ workload.tasks.forEach(task => {
         parallelOutput("parallel-deadlock", [
             `Deadlock detected: ${result.deadlock.deadlock_detected}`,
             `Cycle: ${result.deadlock.initial_cycle.join(" → ")}`,
+            `Resources: ${(result.deadlock.resources || []).join(", ")}`,
             `Resolved: ${result.deadlock.resolved}`
         ]);
 
@@ -457,6 +653,13 @@ workload.tasks.forEach(task => {
             );
         }
 
+        latestParallelResult = {
+            workload,
+            result,
+            comparisons: advancedComparisons
+        };
+
+        parallelExport.disabled = false;
         taskStatus.textContent = "Simulation completed successfully.";
 
     } catch (error) {
@@ -464,5 +667,252 @@ workload.tasks.forEach(task => {
         taskStatus.textContent = `Error: ${error.message}`;
     } finally {
         taskRun.disabled = false;
+        parallelUpload.disabled = false;
+        parallelReset.disabled = false;
+        parallelDemoButton.disabled = false;
     }
 });
+
+(function initializeTaskEditor() {
+    const editor = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = "Advanced JSON Configuration";
+    editor.appendChild(summary);
+
+    taskInput.before(editor);
+    editor.appendChild(taskInput);
+
+    const panel = document.createElement("div");
+    panel.className = "parallel-task-editor";
+    editor.before(panel);
+
+    panel.innerHTML = `
+        <h3>Task Information</h3>
+        <form id="parallel-task-form">
+            <div class="parallel-fields">
+                <label>Task ID
+                    <input name="task_id" required>
+                </label>
+                <label>Parent Job
+                    <input name="parent_job_id" value="J1" required>
+                </label>
+                <label>Arrival Time
+                    <input name="arrival_time" type="number" min="0" value="0" required>
+                </label>
+                <label>CPU Burst
+                    <input name="burst_time" type="number" min="1" value="4" required>
+                </label>
+                <label>Priority
+                    <input name="priority" type="number" min="1" value="1" required>
+                </label>
+                <label>Dependencies
+                    <input name="dependencies" placeholder="T1, T2">
+                </label>
+                <label>Shared Resource
+                    <input name="required_resource" placeholder="Optional">
+                </label>
+                <label>Resource Type
+                    <select name="resource_type">
+                        <option value="mutex">Mutex</option>
+                        <option value="semaphore">Semaphore</option>
+                    </select>
+                </label>
+                <label>Memory Address
+                    <input name="memory_address" type="number" min="0" placeholder="Optional">
+                </label>
+            </div>
+            <button type="submit" class="primary">Add Task</button>
+            <button type="button" id="parallel-cancel-edit">Cancel Edit</button>
+        </form>
+        <div class="table-container">
+            <table>
+                <thead><tr>
+                    <th>Task</th><th>Job</th><th>Arrival</th>
+                    <th>Burst</th><th>Priority</th>
+                    <th>Dependencies</th><th>Resource</th><th>Actions</th>
+                </tr></thead>
+                <tbody id="parallel-task-rows"></tbody>
+            </table>
+        </div>
+    `;
+
+    const form = panel.querySelector("form");
+    const body = panel.querySelector("tbody");
+    const submit = form.querySelector('[type="submit"]');
+    let editing = null;
+
+    function workload() {
+        return JSON.parse(taskInput.value);
+    }
+
+    function resetForm() {
+        editing = null;
+        form.reset();
+        submit.textContent = "Add Task";
+    }
+
+    function save(data) {
+        taskInput.value = JSON.stringify(data, null, 4);
+        clearAdvancedParallelResults();
+        render();
+    }
+
+    function render() {
+        body.replaceChildren();
+
+        let data;
+        try {
+            data = workload();
+        } catch {
+            return;
+        }
+
+        (data.tasks || []).forEach((task, index) => {
+            const row = body.insertRow();
+
+            [
+                task.task_id,
+                task.parent_job_id,
+                task.arrival_time,
+                task.burst_time,
+                task.priority ?? 1,
+                (task.dependencies || []).join(", "),
+                task.required_resource || "—"
+            ].forEach(value => {
+                row.insertCell().textContent = value;
+            });
+
+            const actions = row.insertCell();
+
+            const edit = document.createElement("button");
+            edit.type = "button";
+            edit.textContent = "Edit";
+
+            edit.onclick = () => {
+                if (taskRun.disabled) return;
+                editing = index;
+
+                Object.keys(task).forEach(key => {
+                    if (form.elements[key]) {
+                        form.elements[key].value =
+                            Array.isArray(task[key])
+                            ? task[key].join(", ")
+                            : task[key] ?? "";
+                    }
+                });
+
+                form.elements.priority.value = task.priority ?? 1;
+                form.elements.dependencies.value =
+                    (task.dependencies || []).join(", ");
+                form.elements.required_resource.value =
+                    task.required_resource || "";
+                form.elements.memory_address.value =
+                    task.memory_address ?? "";
+                form.elements.resource_type.value =
+                    data.resources?.[task.required_resource]?.type || "mutex";
+
+                submit.textContent = "Save Task";
+            };
+
+            const remove = document.createElement("button");
+            remove.type = "button";
+            remove.textContent = "Remove";
+
+            remove.onclick = () => {
+                if (taskRun.disabled) return;
+
+                const current = workload();
+
+                if (current.tasks.some(item =>
+                    (item.dependencies || []).includes(task.task_id))) {
+                    taskStatus.textContent =
+                        "Remove dependent task references first.";
+                    return;
+                }
+
+                current.tasks.splice(index, 1);
+                resetForm();
+                save(current);
+            };
+
+            actions.append(edit, remove);
+        });
+    }
+
+    form.addEventListener("submit", event => {
+        event.preventDefault();
+        if (taskRun.disabled) return;
+
+        try {
+            const data = workload();
+            const fields = new FormData(form);
+
+            const task = {
+                ...(editing === null ? {} : data.tasks[editing]),
+                task_id: fields.get("task_id").trim(),
+                parent_job_id: fields.get("parent_job_id").trim(),
+                arrival_time: Number(fields.get("arrival_time")),
+                burst_time: Number(fields.get("burst_time")),
+                priority: Number(fields.get("priority")),
+                dependencies: fields.get("dependencies")
+                    .split(",").map(value => value.trim()).filter(Boolean)
+            };
+
+            if (!task.task_id || !task.parent_job_id) {
+                throw new Error("Task and job IDs are required.");
+            }
+
+            if (data.tasks.some((item, index) =>
+                index !== editing && item.task_id === task.task_id)) {
+                throw new Error("Duplicate task ID.");
+            }
+
+            if (editing !== null &&
+                data.tasks[editing].task_id !== task.task_id) {
+                throw new Error("Task IDs cannot be renamed during editing.");
+            }
+
+            const resource = fields.get("required_resource").trim();
+
+            if (resource) {
+                task.required_resource = resource;
+                data.resources ||= {};
+                data.resources[resource] ||= {
+                    type: fields.get("resource_type")
+                };
+            } else {
+                delete task.required_resource;
+            }
+
+            const address = fields.get("memory_address");
+
+            if (address !== "") {
+                task.memory_address = Number(address);
+            } else {
+                delete task.memory_address;
+            }
+
+            if (editing === null) {
+                data.tasks.push(task);
+            } else {
+                data.tasks[editing] = task;
+            }
+
+            save(data);
+            resetForm();
+            taskStatus.textContent = "Task configuration updated.";
+        } catch (error) {
+            taskStatus.textContent = error.message;
+        }
+    });
+
+    panel.querySelector("#parallel-cancel-edit")
+        .addEventListener("click", resetForm);
+
+    taskInput.addEventListener("input", () => {
+        resetForm();
+        render();
+    });
+
+    render();
+})();
