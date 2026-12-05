@@ -40,7 +40,7 @@ event-based integration between managers.
 - dashboard/: HTML, CSS, and JavaScript user interface
 - app.py: Flask application and simulation API
 - tests/: Automated unit, integration, and dashboard tests
-- test_parallel.py: Parallel computing tests
+- test_parallel*.py: Parallel computing and integration tests
 - test_data/: Sample inputs, traces, and expected results
 - docs/: Project documentation and development guidelines
 - .github/workflows/: Automated testing workflow
@@ -81,7 +81,7 @@ python -m pytest tests/ -v
 Run the parallel computing tests:
 
 ```bash
-python -m pytest test_parallel.py -v
+python -m pytest test_parallel*.py -v
 ```
 
 Run all tests:
@@ -94,7 +94,7 @@ GitHub Actions starts Flask and uses Chromium to run the simulator and
 parallel computing suites together:
 
 ```bash
-python -m pytest tests/ test_parallel.py -v
+python -m pytest tests/ test_parallel*.py -v
 ```
 
 ### Manager-specific test commands
@@ -123,8 +123,8 @@ python -m pytest -v tests/test_device_manager.py tests/test_device_models.py tes
 python -m pytest -v tests/test_network_manager.py tests/test_network_models.py tests/test_network_routing.py tests/test_network_scheduler.py tests/test_network_validation.py
 ```
 
-File Manager intentionally reports three historical expected failures for
-command aliases documented in its status section. See the
+The previously unsupported File Manager command aliases
+are now implemented and covered by regression tests. See the
 [Milestone 4 defect list](docs/milestone4_defects.md) and
 [final-month experiment plan](docs/milestone4_experiment_plan.md).
 
@@ -164,7 +164,7 @@ See docs/git_workflow.md for details.
 - Added simulation controls, event logging, and JSON results export.
 - Expanded automated scheduling and simulation tests.
 
-**Milestone 3 - In Progress**
+**Milestone 3 - Completed**
 - Implemented FIFO and LRU memory page replacement.
 - Added configurable memory frames, page size, and fault latency.
 - Integrated page faults with process blocking and unblocking.
@@ -176,7 +176,7 @@ See docs/git_workflow.md for details.
 - Implemented an initial 1-, 2-, and 4-core parallel simulator.
 - Added race-condition and deadlock demonstrations.
 - Expanded automated manager and integration tests.
-- Continuing dashboard input controls, manager comparisons,
+- Completed dashboard input controls, manager comparisons,
   and visualization improvements.
 
 **Milestone 4 - In Progress**
@@ -191,8 +191,12 @@ See docs/git_workflow.md for details.
 - Implemented the Network Manager, deterministic routing and packet scheduling,
   simulation/Security integration, JSON inputs, and dashboard topology/results.
 - Added an integrated workload that exercises all six managers through the simulation engine.
-- Complete the remaining dashboard workspaces.
-- Expand independent manager and system integration testing.
+- Completed the remaining dashboard workspaces.
+- Expanded independent manager and system integration testing.
+- Implemented advanced shared-clock parallel scheduling
+  and integration across all six managers.
+- Added Scenario Builder, Testing Center, and Results workspaces.
+- Added a final parallel acceptance scenario.
 - Finalize performance experiments, documentation,
   and project demonstration.
 
@@ -204,7 +208,9 @@ See docs/git_workflow.md for details.
    buttons to open Process Manager (scheduling and CPU results), Memory
    Manager (references and frames), File Manager (operations and tree),
    Security Manager (policy and audit history), Device Manager (queues and
-   timelines), and Network Manager (topology and packet results).
+   timelines), Network Manager (topology and packet results),
+   Parallel Computing, Scenario Builder, Testing Center,
+   and Results.
 3. In Process Manager, use Run, Pause, Step, or Reset. Select
    **Download results (JSON)** after results appear to save the simulation
    snapshot as `simulation-results.json`. Partial snapshots can also be
@@ -268,8 +274,7 @@ evictions, fault rates, and occupied frames.
 
 The dashboard displays memory statistics and physical
 frame allocation. Additional memory input controls and
-visualizations are being developed in the Milestone 3
-dashboard branch.
+visualizations are available in the Memory Manager workspace.
 
 Optimal page replacement is not implemented on the
 current main branch. A separate implementation was
@@ -490,9 +495,12 @@ with `/` are resolved from the file system root.
 | Command | Example | Purpose |
 | --- | --- | --- |
 | `CREATE` | `CREATE notes.txt` | Create an empty file. |
+| `MKFILE` | `MKFILE notes.txt` | Alias for CREATE. |
 | `WRITE` | `WRITE notes.txt "Hello world"` | Replace a file's content. |
 | `READ` | `READ notes.txt` | Display file content. |
+| `CAT` | `CAT notes.txt` | Alias for READ. |
 | `DELETE` | `DELETE notes.txt` | Delete a file. |
+| `RM` | `RM notes.txt` | Alias for DELETE. |
 | `MKDIR` | `MKDIR documents` | Create a directory. |
 | `RMDIR` | `RMDIR documents` | Remove an empty directory. |
 | `LS` | `LS` or `LS /home` | List directory entries. |
@@ -563,16 +571,19 @@ The File Manager is integrated with the Simulation Engine,
 allowing file requests to be executed at specified CPU-time
 offsets and recorded in the shared event history.
 
-File operations currently have zero simulated duration.
+File operations report deterministic command latency in
+simulation units: 2 units for mutating operations and
+1 unit for lookup, read, navigation, and handle-management
+operations. These reported costs do not independently advance
+the simulation clock or block the requesting process.
 
-The following command aliases remain unsupported:
-- mkfile (use CREATE)
-- cat (use READ)
-- rm (use DELETE)
+The following command aliases are supported:
+- MKFILE (CREATE)
+- CAT (READ)
+- RM (DELETE)
 
-These three missing aliases are tracked by expected-failure
-tests and do not prevent the supported file operations
-from functioning.
+These aliases retain the behavior and reported latency of
+their corresponding commands and are covered by regression tests.
 
 See `docs/file_manager_issue63.md` for additional details.
 
@@ -759,7 +770,11 @@ File-system events include:
 Memory events also include page information, frame assignments,
 address translation, and eviction details when applicable.
 
-File operations currently have zero simulated duration.
+File operations report deterministic command latency in
+simulation units: 2 units for mutating operations and
+1 unit for lookup, read, navigation, and handle-management
+operations. These reported costs do not independently advance
+the simulation clock or block the requesting process.
 
 #### Reset behavior
 
@@ -802,9 +817,18 @@ event logging, and reset behavior.
 Additional tests verify manager interactions, invalid
 inputs, deterministic behavior, and expected results.
 
-The latest verified main-branch GitHub Actions run
-(November 9, 2026) completed with 163 passed tests
-and 3 expected failures.
+The verified main-branch GitHub Actions run
+(December 4, 2026, commit `280c19e`) completed with:
+
+| Verification | Result |
+|---|---:|
+| Passing tests | 1,803 |
+| Failed tests | 0 |
+| Expected failures | 1 |
+| Passing subtests | 154 |
+| Parallel computing tests | 48 |
+
+See [GitHub Actions run #252](https://github.com/kmathieu2024/CSC-301-Project/actions/runs/47282392122).
 
 Browser-based tests use Playwright and Chromium.
 The GitHub Actions workflow installs these dependencies
@@ -841,8 +865,8 @@ diagnostics. Expected failures and unexpected passes have separate counts.
 ### Parallel computing
 
 The parallel computing module is located in `src/parallel/`.
-It provides a separate simulation for comparing process execution
-using 1, 2, and 4 CPU cores.
+It provides standalone FCFS comparisons and advanced shared-clock
+task scheduling using 1, 2, and 4 CPU cores.
 
 The `ParallelSimulator` class uses FCFS scheduling and assigns
 processes to the earliest available core. Each core can execute
@@ -880,7 +904,7 @@ multithreaded execution or a general-purpose deadlock detector.
 
 #### Parallel computing tests
 
-Automated tests are located in `test_parallel.py`.
+Automated tests are located in the root-level `test_parallel*.py` files.
 
 The tests verify core counts, makespan, speedup, efficiency,
 throughput, utilization, overlapping execution, input validation,
@@ -890,7 +914,7 @@ repeatability.
 Run the parallel computing tests:
 
 ```bash
-python -m pytest -q test_parallel.py
+python -m pytest -q test_parallel*.py
 ```
 
 
@@ -916,16 +940,69 @@ The `TaskParallelSimulator` additionally supports:
 - Mutex and semaphore synchronization
 - Task blocking, wakeups, and synchronization events
 - Per-core execution timelines
+- Priority-aware dispatch and task migration
+- Shared integration across all six OS managers
+- Memory contention and modeled scheduling overhead
+- Manager delay attribution before core migration
+- Processing pending Device and Network events after CPU completion
+- Separate shared manager state and task-specific outcomes
 
 The synchronization module also includes race-condition
 demonstrations and wait-for-graph deadlock detection.
 
 The advanced task scheduling and synchronization features
-are implemented and tested in the backend but are not yet
-exposed through the dashboard.
+are available through the dashboard and the
+`/api/parallel/tasks` endpoint.
+
+The advanced simulator uses a shared simulation engine and
+clock. Manager requests execute at their specified CPU offsets.
+Blocked tasks release their cores, allowing other ready tasks
+to execute. Blocked time is excluded from CPU utilization.
+
+Synchronization waiting is reported separately from modeled
+synchronization overhead. Per-core manager delay is attributed
+to the core associated with a blocking operation before migration.
+
+#### Advanced Parallel Dashboard
+
+1. Open the **Parallel Computing** workspace.
+2. Select 1, 2, or 4 CPU cores and a scheduling policy.
+3. Configure tasks using the graphical task editor,
+   Advanced JSON Configuration, or workload import.
+4. Select **Run Advanced Simulation**.
+5. Review the performance metrics, execution timelines,
+   dependency graph, synchronization events, and manager results.
+6. Select **Export Parallel Results** to save the workload
+   and its results.
+
+Accepted task configuration edits invalidate previous results.
+Run the updated workload to generate a new export.
+
+#### Integrated Parallel Scenarios
+
+The **Load Integrated Parallel Scenario** button loads
+[`parallel_integrated.json`](test_data/milestone4/parallel_integrated.json).
+
+The final acceptance scenario,
+[`parallel_acceptance.json`](test_data/milestone4/parallel_acceptance.json),
+can be imported using **Upload Parallel Workload**.
+
+The acceptance scenario covers all six managers, security
+authorization and denial, shared memory and resource release,
+device failure and recovery, network delivery, and task termination.
+
+The parallel simulator models execution in simulated time.
+It does not create native operating system threads or measure
+physical multicore hardware performance.
 
 Automated tests cover the parallel scheduler and
-synchronization features.
+synchronization features, shared manager interactions,
+CPU accounting, resource contention, lifecycle events,
+task migration, deterministic execution, and integrated
+acceptance scenarios.
+
+All 48 parallel tests passed in the final regression
+run for PR #89.
 
 
 ### Dashboard Development Status
@@ -935,7 +1012,7 @@ scheduling controls, process tables, a CPU Gantt chart,
 simulation metrics, memory statistics, physical memory
 frames, file system visualization, and file activity logs.
 
-The `dashboard-milestone-3` branch (PR #62) adds:
+The dashboard improvements introduced in PR #62 include:
 
 - Editable memory configuration and per-process references.
 - File request editing and execution controls.
@@ -956,7 +1033,15 @@ See Device Manager inputs and execution below.
 The Security and Network workspaces expose their implemented configuration and results.
 
 The Parallel Computing dashboard supports FCFS performance
-comparisons across 1, 2, and 4 CPU cores. Advanced task scheduling and synchronization remain backend-only.
+comparisons and advanced task scheduling across 1, 2, and 4 CPU cores,
+including synchronization, manager integration, workload editing,
+performance visualizations, and results export.
+
+Scenario Builder provides built-in workloads for manual
+simulation. Testing Center provides automated scenario
+checks and manager-specific test suites. The Results
+workspace summarizes simulation results and provides
+JSON results export.
 
 
 ### Port 5000 Troubleshooting
@@ -1307,7 +1392,10 @@ and metrics, and changes callback generation. Engine reset also clears device wa
 outcomes, and callbacks and restores Process state; existing File Manager reset
 behavior preserves its file system. Standalone lifecycle methods include
 `cancel_request`, `fail_device`, `recover_device`, `set_offline`, and `set_online`.
-These actions currently have no separate Flask endpoints or dashboard controls.
+These standalone actions have no separate immediate-action
+Flask endpoints. Scheduled failure and recovery controls
+are supported through workload configuration and the Device
+Manager dashboard.
 
 ### Metrics, snapshots, and dashboard
 
